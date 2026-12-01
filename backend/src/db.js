@@ -58,7 +58,13 @@ const INTERNSHIP_TRACKS = [
   { slug: "creative-direction", title: "Creative Direction", division: "Studio Leadership", eligibility: "Strong moodboards, visual treatments, or multi-disciplinary creative work.", terms: "12-week senior mentorship track • Stipend on supervised campaign pitches", prompt: "Present a cohesive visual direction concept for an indie music release." }
 ];
 
-export function initDatabase(dbPath = path.join(process.cwd(), "data", "lastone.db")) {
+export function getDefaultDbPath() {
+  if (process.env.DB_PATH) return process.env.DB_PATH;
+  if (process.env.VERCEL) return "/tmp/lastone.db";
+  return path.join(process.cwd(), "data", "lastone.db");
+}
+
+export function initDatabase(dbPath = getDefaultDbPath()) {
   if (dbPath !== ":memory:") {
     fs.mkdirSync(path.dirname(dbPath), { recursive: true });
   }

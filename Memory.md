@@ -1,8 +1,8 @@
 # LAST ONE STUDIO — Memory Log
 
 ## Project State
-- **Stack**: Static HTML/CSS/JS frontend (`frontend/`) + zero-dependency Node.js (`v24`, `node:http`, `node:sqlite`) backend (`backend/server.js`, `backend/src/`).
-- **Database**: SQLite stored at `data/lastone.db` (WAL mode + `busy_timeout = 5000`). Includes `users`, `sessions`, `courses`, `enrollments`, `internship_tracks`, `internship_applications`, `enquiries` (with `selected_package`), `projects` (with `mentor_id`), `tasks`, `audit_events`, and `platform_settings`.
+- **Stack**: Static HTML/CSS/JS frontend (`frontend/`) + zero-dependency Node.js (`v24`, `node:http`, `node:sqlite`) backend (`backend/server.js`, `backend/src/`), plus Vercel adapter (`api/index.js`, `vercel.json`).
+- **Database**: SQLite stored at `data/lastone.db` locally or `/tmp/lastone.db` when `VERCEL` is set (WAL mode + `busy_timeout = 5000`). Includes `users`, `sessions`, `courses`, `enrollments`, `internship_tracks`, `internship_applications`, `enquiries` (with `selected_package`), `projects` (with `mentor_id`), `tasks`, `audit_events`, and `platform_settings`.
 
 ## Client Service Marketplace
 - **Centralized Catalog**: `frontend/js/service-catalog.js` defines 7 categories (A–G), INR starting prices, deliverables, timelines, revisions, inclusions/exclusions, package builder items, and FAQs; also exposed at `GET /api/services`.
