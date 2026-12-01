@@ -1,0 +1,14 @@
+{
+  "name": "lastone-studio",
+  "version": "1.0.0",
+  "type": "module",
+  "private": true,
+  "description": "LAST ONE STUDIO digital platform — commercial production showcase, Creative Academy, Internship ecosystem, and Client/Student/PM portals.",
+  "scripts": {
+    "start": "node server.js",
+    "test": "node tests/verify_platform.mjs"
+  },
+  "engines": {
+    "node": ">=22.0.0"
+  }
+}

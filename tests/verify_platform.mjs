@@ -1,0 +1,683 @@
+import assert from "node:assert/strict";
+import fs from "node:fs";
+import test from "node:test";
+import { createAppServer } from "../server.js";
+
+async function startTestServer() {
+  const { server, db } = createAppServer({ dbPath: ":memory:" });
+  await new Promise((resolve) => server.listen(0, "127.0.0.1", resolve));
+  const addr = server.address();
+  const baseUrl = `http://127.0.0.1:${addr.port}`;
+  return { server, db, baseUrl };
+}
+
+async function req(baseUrl, path, { method = "GET", body, cookie } = {}) {
+  const headers = {};
+  if (body !== undefined) headers["Content-Type"] = "application/json";
+  if (cookie) headers.Cookie = cookie;
+
+  const res = await fetch(`${baseUrl}${path}`, {
+    method,
+    headers,
+    body: body !== undefined ? JSON.stringify(body) : undefined
+  });
+  const text = await res.text();
+  let json = null;
+  try {
+    json = JSON.parse(text);
+  } catch {
+    json = null;
+  }
+  const setCookie = res.headers.get("set-cookie");
+  const nextCookie = setCookie ? setCookie.split(";")[0] : cookie;
+  return { status: res.status, json, text, cookie: nextCookie };
+}
+
+test("Static pages serve 200 and internal files are blocked", async (t) => {
+  const { server, db, baseUrl } = await startTestServer();
+  t.after(() => {
+    server.close();
+    db.close();
+  });
+
+  const publicFiles = [
+    "/",
+    "/index.html",
+    "/academy.html",
+    "/internships.html",
+    "/client-portal.html",
+    "/student-portal.html",
+    "/studio-pm.html",
+    "/start-project.html",
+    "/about.html",
+    "/portfolio.html",
+    "/film-production.html",
+    "/commercial-production.html",
+    "/photography-videography.html",
+    "/post-production.html",
+    "/digital-creative.html",
+    "/styles.css",
+    "/production-pages.css",
+    "/portal.css",
+    "/marketplace.css",
+    "/script.js",
+    "/portal-common.js",
+    "/marketplace.js",
+    "/service-catalog.js",
+    "/academy.js",
+    "/internships.js",
+    "/client-portal.js",
+    "/student-portal.js",
+    "/studio-pm.js"
+  ];
+
+  for (const file of publicFiles) {
+    const r = await req(baseUrl, file);
+    assert.equal(r.status, 200, `Expected 200 for ${file}, got ${r.status}`);
+  }
+
+  for (const blocked of ["/server.js", "/src/db.js", "/package.json", "/tests/verify_platform.mjs"]) {
+    const r = await req(baseUrl, blocked);
+    assert.equal(r.status, 404, `Expected 404 for ${blocked}, got ${r.status}`);
+  }
+});
+
+test("Catalog exposes 17 Academy courses and 12 Internship tracks", async (t) => {
+  const { server, db, baseUrl } = await startTestServer();
+  t.after(() => {
+    server.close();
+    db.close();
+  });
+
+  const coursesRes = await req(baseUrl, "/api/courses");
+  assert.equal(coursesRes.status, 200);
+  assert.equal(coursesRes.json.courses.length, 17);
+
+  const internRes = await req(baseUrl, "/api/internships");
+  assert.equal(internRes.status, 200);
+  assert.equal(internRes.json.tracks.length, 12);
+});
+
+test("Pathway A & Pathway B operate independently with role-gated evaluation", async (t) => {
+  const { server, db, baseUrl } = await startTestServer();
+  t.after(() => {
+    server.close();
+    db.close();
+  });
+
+  // Pathway A: Register new student -> enroll -> progress -> PM evaluates
+  const regStudent = await req(baseUrl, "/api/auth/register", {
+    method: "POST",
+    body: {
+      name: "Aarav Sharma",
+      email: "aarav@example.com",
+      password: "Password123",
+      role: "STUDENT",
+      skills: ["Video Editing", "DaVinci Resolve"]
+    }
+  });
+  assert.equal(regStudent.status, 201);
+  const studentCookie = regStudent.cookie;
+
+  const enroll = await req(baseUrl, "/api/courses/3/enroll", { method: "POST", cookie: studentCookie });
+  assert.equal(enroll.status, 201);
+
+  const progress = await req(baseUrl, `/api/enrollments/${enroll.json.enrollmentId}/progress`, {
+    method: "PATCH",
+    cookie: studentCookie,
+    body: {
+      completedModules: [0, 1, 2],
+      assignmentUrl: "https://vimeo.com/aarav-grade",
+      assignmentNotes: "ACEScct grade pass complete"
+    }
+  });
+  assert.equal(progress.status, 200);
+
+  // Pathway B: Apply directly for internship WITHOUT enrolling in any course (fresh student)
+  const regDirect = await req(baseUrl, "/api/auth/register", {
+    method: "POST",
+    body: {
+      name: "Zoya Khan",
+      email: "zoya@example.com",
+      password: "Password123",
+      role: "STUDENT",
+      skills: ["Photography"]
+    }
+  });
+  assert.equal(regDirect.status, 201);
+  const directCookie = regDirect.cookie;
+
+  const directApp = await req(baseUrl, "/api/internships/apply", {
+    method: "POST",
+    cookie: directCookie,
+    body: {
+      trackId: 6,
+      applicantName: "Zoya Khan",
+      applicantEmail: "zoya@example.com",
+      portfolioUrl: "https://behance.net/zoyakhan-photo",
+      assessmentResponse: "Two-light key and negative fill tabletop setup using diffuser scrim."
+    }
+  });
+  assert.equal(directApp.status, 201);
+  assert.equal(directApp.json.application.status, "SUBMITTED");
+
+  // MENTOR evaluates Pathway A and screens/onboards Pathway B (PM cannot)
+  const pmLogin = await req(baseUrl, "/api/auth/demo", { method: "POST", body: { role: "PM" } });
+  const pmCookie = pmLogin.cookie;
+  assert.equal((await req(baseUrl, `/api/pm/enrollments/${enroll.json.enrollmentId}/evaluate`, {
+    method: "PATCH",
+    cookie: pmCookie,
+    body: { assessmentScore: 92, internshipEligible: true }
+  })).status, 403);
+
+  const mentorLogin = await req(baseUrl, "/api/auth/demo", { method: "POST", body: { role: "MENTOR" } });
+  const mentorCookie = mentorLogin.cookie;
+
+  const evalRes = await req(baseUrl, `/api/pm/enrollments/${enroll.json.enrollmentId}/evaluate`, {
+    method: "PATCH",
+    cookie: mentorCookie,
+    body: { assessmentScore: 92, internshipEligible: true }
+  });
+  assert.equal(evalRes.status, 200);
+
+  const screenRes = await req(baseUrl, `/api/pm/internships/${directApp.json.application.id}/screen`, {
+    method: "PATCH",
+    cookie: mentorCookie,
+    body: { status: "ONBOARDED", screeningScore: 89, mentorNotes: "Clean lighting portfolio." }
+  });
+  assert.equal(screenRes.status, 200);
+
+  // Verify Zoya's role upgraded to INTERN on onboarding
+  const zoyaDash = await req(baseUrl, "/api/student/dashboard", { cookie: directCookie });
+  assert.equal(zoyaDash.status, 200);
+  assert.equal(zoyaDash.json.user.role, "INTERN");
+  assert.equal(zoyaDash.json.enrollments.length, 0);
+  assert.equal(zoyaDash.json.applications.length, 1);
+});
+
+test("Full commercial workflow, confidentiality guard, revision loop & client isolation", async (t) => {
+  const { server, db, baseUrl } = await startTestServer();
+  t.after(() => {
+    server.close();
+    db.close();
+  });
+
+  // 1. Client logs in and submits enquiry
+  const clientAuth = await req(baseUrl, "/api/auth/demo", { method: "POST", body: { role: "CLIENT" } });
+  const clientCookie = clientAuth.cookie;
+
+  const enqRes = await req(baseUrl, "/api/enquiries", {
+    method: "POST",
+    cookie: clientCookie,
+    body: {
+      fullName: "Aria Vance",
+      email: "client@lastonestudio.demo",
+      company: "Solstice Coffee Roasters",
+      projectType: "Commercial Advertisement",
+      services: ["Commercial & advertising production", "Editing & post production"],
+      description: "30-second product launch film plus 4 social cutdowns.",
+      budget: "$6,000",
+      timeline: "1–3 months",
+      references: ["https://example.com/ref-spot"]
+    }
+  });
+  assert.equal(enqRes.status, 201);
+  const enquiryId = enqRes.json.enquiry.id;
+
+  // 2. PM quotes enquiry -> Client approves -> PM converts to SUPERVISED_CLIENT project
+  const pmAuth = await req(baseUrl, "/api/auth/demo", { method: "POST", body: { role: "PM" } });
+  const pmCookie = pmAuth.cookie;
+
+  const quoteRes = await req(baseUrl, `/api/pm/enquiries/${enquiryId}/quote`, {
+    method: "PATCH",
+    cookie: pmCookie,
+    body: { quoteAmount: "$6,000 fixed", quoteNotes: "1 shoot day + edit + 4 cutdowns" }
+  });
+  assert.equal(quoteRes.status, 200);
+
+  const approveRes = await req(baseUrl, `/api/client/enquiries/${enquiryId}/approve`, {
+    method: "POST",
+    cookie: clientCookie
+  });
+  assert.equal(approveRes.status, 200);
+
+  const convertRes = await req(baseUrl, `/api/pm/enquiries/${enquiryId}/convert`, {
+    method: "POST",
+    cookie: pmCookie,
+    body: { category: "SUPERVISED_CLIENT", title: "Solstice Launch Film" }
+  });
+  assert.equal(convertRes.status, 201);
+  const projectId = convertRes.json.project.id;
+
+  // 3. Confidentiality Guardrail: Intern cannot be assigned to PROFESSIONAL project
+  const overview = await req(baseUrl, "/api/pm/overview", { cookie: pmCookie });
+  const proTask = overview.json.tasks.find((task) => task.projectCategory === "PROFESSIONAL");
+  const internAuth = await req(baseUrl, "/api/auth/demo", { method: "POST", body: { role: "INTERN" } });
+  const internId = internAuth.json.user.id;
+  const internCookie = internAuth.cookie;
+
+  const forbiddenAssign = await req(baseUrl, `/api/pm/tasks/${proTask.id}/assign`, {
+    method: "PATCH",
+    cookie: pmCookie,
+    body: { assigneeId: internId }
+  });
+  assert.equal(forbiddenAssign.status, 403);
+
+  // 4. PM breaks down task & assigns Intern on SUPERVISED_CLIENT project
+  const taskRes = await req(baseUrl, `/api/pm/projects/${projectId}/tasks`, {
+    method: "POST",
+    cookie: pmCookie,
+    body: { title: "Edit 4 Vertical Social Cutdowns", requiredSkill: "Video Editing" }
+  });
+  assert.equal(taskRes.status, 201);
+  const taskId = taskRes.json.id;
+
+  const candidatesRes = await req(baseUrl, "/api/pm/candidates?skill=Video%20Editing&category=SUPERVISED_CLIENT", {
+    cookie: pmCookie
+  });
+  assert.equal(candidatesRes.status, 200);
+  assert.ok(candidatesRes.json.candidates.length > 0);
+
+  const assignRes = await req(baseUrl, `/api/pm/tasks/${taskId}/assign`, {
+    method: "PATCH",
+    cookie: pmCookie,
+    body: { assigneeId: internId }
+  });
+  assert.equal(assignRes.status, 200);
+
+  // 5. Intern submits -> Mentor requests revisions -> Intern resubmits -> Mentor QA approves
+  const submit1 = await req(baseUrl, `/api/student/tasks/${taskId}/submit`, {
+    method: "POST",
+    cookie: internCookie,
+    body: { deliverableUrl: "https://cdn.lastonestudio.demo/cut-v1.mp4", deliverableNotes: "First cut" }
+  });
+  assert.equal(submit1.status, 200);
+
+  const revRes = await req(baseUrl, `/api/pm/tasks/${taskId}/review`, {
+    method: "PATCH",
+    cookie: pmCookie,
+    body: { decision: "REVISIONS", mentorNotes: "Tighten opening hook by 1.5s." }
+  });
+  assert.equal(revRes.status, 200);
+
+  const submit2 = await req(baseUrl, `/api/student/tasks/${taskId}/submit`, {
+    method: "POST",
+    cookie: internCookie,
+    body: { deliverableUrl: "https://cdn.lastonestudio.demo/cut-v2.mp4", deliverableNotes: "Tightened hook" }
+  });
+  assert.equal(submit2.status, 200);
+
+  const qaRes = await req(baseUrl, `/api/pm/tasks/${taskId}/review`, {
+    method: "PATCH",
+    cookie: pmCookie,
+    body: { decision: "QA_APPROVED", mentorNotes: "Ready for client." }
+  });
+  assert.equal(qaRes.status, 200);
+
+  // 6. Client delivers & closes, verifying client isolation (no intern/mentor data leaked)
+  const deliverRes = await req(baseUrl, `/api/pm/projects/${projectId}/stage`, {
+    method: "PATCH",
+    cookie: pmCookie,
+    body: { workflowStage: "CLIENT_DELIVERED" }
+  });
+  assert.equal(deliverRes.status, 200);
+
+  const clientProjRes = await req(baseUrl, "/api/client/projects", { cookie: clientCookie });
+  assert.equal(clientProjRes.status, 200);
+  const clientProj = clientProjRes.json.projects.find((p) => p.id === projectId);
+  assert.ok(clientProj);
+  assert.equal(clientProj.approvedDeliverables.length, 1);
+  assert.equal(clientProj.approvedDeliverables[0].deliverableUrl, "https://cdn.lastonestudio.demo/cut-v2.mp4");
+  assert.equal("mentorNotes" in clientProj.approvedDeliverables[0], false);
+  assert.equal("assigneeId" in clientProj.approvedDeliverables[0], false);
+
+  const feedbackRes = await req(baseUrl, `/api/client/projects/${projectId}/feedback`, {
+    method: "POST",
+    cookie: clientCookie,
+    body: { feedback: "Loved the final pacing!", closeProject: true }
+  });
+  assert.equal(feedbackRes.status, 200);
+  assert.equal(feedbackRes.json.workflowStage, "CLOSED");
+});
+
+test("All local HTML href and src targets exist on disk", () => {
+  const htmlFiles = fs.readdirSync(".").filter((f) => f.endsWith(".html"));
+  const missing = [];
+  for (const file of htmlFiles) {
+    const content = fs.readFileSync(file, "utf8");
+    for (const match of content.matchAll(/(?:href|src)="([^"#?]+)"/g)) {
+      const target = match[1];
+      if (!target.startsWith("http") && !target.startsWith("mailto:") && !fs.existsSync(target)) {
+        missing.push(`${file} -> ${target}`);
+      }
+    }
+  }
+  assert.deepEqual(missing, []);
+});
+
+test("Security: case-insensitive path blocking, malformed URI, CSRF, and logout invalidation", async (t) => {
+  const { server, db, baseUrl } = await startTestServer();
+  t.after(() => {
+    server.close();
+    db.close();
+  });
+
+  // Case-insensitive & dotfile blocking
+  for (const p of ["/MEMORY.MD", "/SRC/db.js", "/Server.js", "/.env", "/.git/config"]) {
+    const r = await req(baseUrl, p);
+    assert.equal(r.status, 404, `Expected 404 for ${p}, got ${r.status}`);
+  }
+
+  // Malformed URI returns 400 cleanly
+  const badUri = await fetch(`${baseUrl}/%E0%A4%A`);
+  assert.equal(badUri.status, 400);
+
+  // Cross-origin CSRF rejection
+  const csrfRes = await fetch(`${baseUrl}/api/auth/demo`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json", Origin: "https://evil.example" },
+    body: JSON.stringify({ role: "PM" })
+  });
+  assert.equal(csrfRes.status, 403);
+
+  // Logout invalidates session token
+  const login = await req(baseUrl, "/api/auth/demo", { method: "POST", body: { role: "CLIENT" } });
+  assert.equal(login.status, 200);
+  const oldCookie = login.cookie;
+
+  const logout = await req(baseUrl, "/api/auth/logout", { method: "POST", cookie: oldCookie });
+  assert.equal(logout.status, 200);
+
+  const reuseAfterLogout = await req(baseUrl, "/api/client/projects", { cookie: oldCookie });
+  assert.equal(reuseAfterLogout.status, 401);
+});
+
+test("Security: authorization boundaries and cross-user isolation", async (t) => {
+  const { server, db, baseUrl } = await startTestServer();
+  t.after(() => {
+    server.close();
+    db.close();
+  });
+
+  // Unauthenticated access blocked
+  for (const p of ["/api/client/projects", "/api/student/dashboard", "/api/pm/overview"]) {
+    const r = await req(baseUrl, p);
+    assert.equal(r.status, 401, `Expected 401 for ${p}`);
+  }
+
+  // Role isolation
+  const clientAuth = await req(baseUrl, "/api/auth/demo", { method: "POST", body: { role: "CLIENT" } });
+  const studentAuth = await req(baseUrl, "/api/auth/demo", { method: "POST", body: { role: "STUDENT" } });
+  const internAuth = await req(baseUrl, "/api/auth/demo", { method: "POST", body: { role: "INTERN" } });
+
+  assert.equal((await req(baseUrl, "/api/pm/overview", { cookie: clientAuth.cookie })).status, 403);
+  assert.equal((await req(baseUrl, "/api/student/dashboard", { cookie: clientAuth.cookie })).status, 403);
+  assert.equal((await req(baseUrl, "/api/pm/overview", { cookie: studentAuth.cookie })).status, 403);
+  assert.equal((await req(baseUrl, "/api/client/projects", { cookie: studentAuth.cookie })).status, 403);
+
+  // Cross-student isolation: student cannot modify another user's enrollment or task
+  const otherStudent = await req(baseUrl, "/api/auth/register", {
+    method: "POST",
+    body: { name: "Other Student", email: "other-student@example.com", password: "Password123", role: "STUDENT" }
+  });
+  assert.equal(otherStudent.status, 201);
+
+  const studentDash = await req(baseUrl, "/api/student/dashboard", { cookie: studentAuth.cookie });
+  const studentEnrId = studentDash.json.enrollments[0].id;
+  const internDash = await req(baseUrl, "/api/student/dashboard", { cookie: internAuth.cookie });
+  const internTaskId = internDash.json.tasks[0].id;
+
+  const crossEnr = await req(baseUrl, `/api/enrollments/${studentEnrId}/progress`, {
+    method: "PATCH",
+    cookie: otherStudent.cookie,
+    body: { completedModules: [0] }
+  });
+  assert.equal(crossEnr.status, 404);
+
+  const crossTask = await req(baseUrl, `/api/student/tasks/${internTaskId}/submit`, {
+    method: "POST",
+    cookie: otherStudent.cookie,
+    body: { deliverableUrl: "https://example.com/hijack.mp4" }
+  });
+  assert.equal(crossTask.status, 404);
+
+  // Cross-client isolation
+  const otherClient = await req(baseUrl, "/api/auth/register", {
+    method: "POST",
+    body: { name: "Other Client", email: "other-client@example.com", password: "Password123", role: "CLIENT" }
+  });
+  assert.equal(otherClient.status, 201);
+  const clientProjects = await req(baseUrl, "/api/client/projects", { cookie: clientAuth.cookie });
+  const victimProjectId = clientProjects.json.projects[0].id;
+
+  const crossFeedback = await req(baseUrl, `/api/client/projects/${victimProjectId}/feedback`, {
+    method: "POST",
+    cookie: otherClient.cookie,
+    body: { feedback: "Unauthorized feedback" }
+  });
+  assert.equal(crossFeedback.status, 404);
+});
+
+test("Production mode disables demo auth, skips demo seed, and sets Secure cookie", async (t) => {
+  const prevEnv = process.env.NODE_ENV;
+  process.env.NODE_ENV = "production";
+  const { server, db, baseUrl } = await startTestServer();
+  t.after(() => {
+    process.env.NODE_ENV = prevEnv;
+    server.close();
+    db.close();
+  });
+
+  // Catalogs are seeded, but demo users are NOT seeded
+  const userCount = db.prepare("SELECT COUNT(*) AS count FROM users").get().count;
+  assert.equal(userCount, 0);
+  const courseCount = db.prepare("SELECT COUNT(*) AS count FROM courses").get().count;
+  assert.equal(courseCount, 17);
+
+  // Demo auth endpoint returns 403
+  const demoRes = await req(baseUrl, "/api/auth/demo", { method: "POST", body: { role: "PM" } });
+  assert.equal(demoRes.status, 403);
+
+  // Registration sets Secure cookie in production
+  const reg = await fetch(`${baseUrl}/api/auth/register`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ name: "Prod User", email: "prod@example.com", password: "Password123", role: "CLIENT" })
+  });
+  assert.equal(reg.status, 201);
+  const setCookie = reg.headers.get("set-cookie") || "";
+  assert.match(setCookie, /HttpOnly/i);
+  assert.match(setCookie, /SameSite=Lax/i);
+  assert.match(setCookie, /Secure/i);
+});
+
+test("RBAC: OWNER bootstrap, ADMIN boundaries, PM vs MENTOR separation, escalation guard & audit log", async (t) => {
+  process.env.OWNER_BOOTSTRAP_EMAIL = "founder@lastonestudio.test";
+  process.env.OWNER_BOOTSTRAP_PASSWORD = "FounderSecurePass!2026";
+  process.env.OWNER_BOOTSTRAP_NAME = "Studio Founder";
+
+  const { server, db, baseUrl } = await startTestServer();
+  t.after(() => {
+    delete process.env.OWNER_BOOTSTRAP_EMAIL;
+    delete process.env.OWNER_BOOTSTRAP_PASSWORD;
+    delete process.env.OWNER_BOOTSTRAP_NAME;
+    server.close();
+    db.close();
+  });
+
+  // 1. Owner logs in via standard /api/auth/login (no demo endpoint for OWNER)
+  const ownerDemo = await req(baseUrl, "/api/auth/demo", { method: "POST", body: { role: "OWNER" } });
+  assert.equal(ownerDemo.status, 400);
+
+  const ownerLogin = await req(baseUrl, "/api/auth/login", {
+    method: "POST",
+    body: { email: "founder@lastonestudio.test", password: "FounderSecurePass!2026" }
+  });
+  assert.equal(ownerLogin.status, 200);
+  assert.equal(ownerLogin.json.user.role, "OWNER");
+  const ownerCookie = ownerLogin.cookie;
+  const ownerId = ownerLogin.json.user.id;
+
+  // 2. OWNER creates an ADMIN and updates platform settings
+  const createAdmin = await req(baseUrl, "/api/admin/users", {
+    method: "POST",
+    cookie: ownerCookie,
+    body: { name: "Ops Admin", email: "ops-admin@lastonestudio.test", password: "AdminPass!2026", role: "ADMIN" }
+  });
+  assert.equal(createAdmin.status, 201);
+  const opsAdminId = createAdmin.json.user.id;
+
+  const setSetting = await req(baseUrl, "/api/admin/settings", {
+    method: "PATCH",
+    cookie: ownerCookie,
+    body: { key: "academy_enrollments", value: "OPEN" }
+  });
+  assert.equal(setSetting.status, 200);
+
+  const ownerAnalytics = await req(baseUrl, "/api/admin/analytics", { cookie: ownerCookie });
+  assert.equal(ownerAnalytics.status, 200);
+  assert.ok(Array.isArray(ownerAnalytics.json.quotedEnquiries));
+
+  // 3. ADMIN boundaries: cannot touch OWNER, cannot create ADMIN, cannot write settings, no financial quotes
+  const adminLogin = await req(baseUrl, "/api/auth/login", {
+    method: "POST",
+    body: { email: "ops-admin@lastonestudio.test", password: "AdminPass!2026" }
+  });
+  assert.equal(adminLogin.status, 200);
+  const adminCookie = adminLogin.cookie;
+
+  assert.equal((await req(baseUrl, `/api/admin/users/${ownerId}/role`, {
+    method: "PATCH",
+    cookie: adminCookie,
+    body: { role: "CLIENT" }
+  })).status, 403);
+
+  assert.equal((await req(baseUrl, "/api/admin/users", {
+    method: "POST",
+    cookie: adminCookie,
+    body: { name: "Rogue Admin", email: "rogue@lastonestudio.test", password: "RoguePass!2026", role: "ADMIN" }
+  })).status, 403);
+
+  assert.equal((await req(baseUrl, `/api/admin/users/${opsAdminId}/role`, {
+    method: "PATCH",
+    cookie: adminCookie,
+    body: { role: "OWNER" }
+  })).status, 403);
+
+  assert.equal((await req(baseUrl, "/api/admin/settings", {
+    method: "PATCH",
+    cookie: adminCookie,
+    body: { key: "academy_enrollments", value: "CLOSED" }
+  })).status, 403);
+
+  const adminAnalytics = await req(baseUrl, "/api/admin/analytics", { cookie: adminCookie });
+  assert.equal(adminAnalytics.status, 200);
+  assert.equal(adminAnalytics.json.quotedEnquiries, undefined);
+
+  // ADMIN can create a PM and change a STUDENT to PROFESSIONAL
+  const createPm = await req(baseUrl, "/api/admin/users", {
+    method: "POST",
+    cookie: adminCookie,
+    body: { name: "Line PM", email: "linepm@lastonestudio.test", password: "LinePmPass!2026", role: "PM" }
+  });
+  assert.equal(createPm.status, 201);
+
+  // 4. PM vs MENTOR separation
+  const pmAuth = await req(baseUrl, "/api/auth/demo", { method: "POST", body: { role: "PM" } });
+  const mentorAuth = await req(baseUrl, "/api/auth/demo", { method: "POST", body: { role: "MENTOR" } });
+  const pmCookie = pmAuth.cookie;
+  const mentorCookie = mentorAuth.cookie;
+
+  // PM cannot access admin users or audit log
+  assert.equal((await req(baseUrl, "/api/admin/users", { cookie: pmCookie })).status, 403);
+  assert.equal((await req(baseUrl, "/api/admin/audit", { cookie: pmCookie })).status, 403);
+
+  // MENTOR sees no enquiries and cannot quote/create tasks or review unassigned project tasks
+  const mentorOverview = await req(baseUrl, "/api/pm/overview", { cookie: mentorCookie });
+  assert.equal(mentorOverview.status, 200);
+  assert.equal(mentorOverview.json.enquiries.length, 0);
+
+  assert.equal((await req(baseUrl, "/api/pm/enquiries/1/quote", {
+    method: "PATCH",
+    cookie: mentorCookie,
+    body: { quoteAmount: "$999" }
+  })).status, 403);
+
+  // Unassigned PROFESSIONAL project task cannot be reviewed by MENTOR
+  const pmOverview = await req(baseUrl, "/api/pm/overview", { cookie: pmCookie });
+  const unassignedProTask = pmOverview.json.tasks.find((task) => task.projectCategory === "PROFESSIONAL");
+  assert.equal((await req(baseUrl, `/api/pm/tasks/${unassignedProTask.id}/review`, {
+    method: "PATCH",
+    cookie: mentorCookie,
+    body: { decision: "QA_APPROVED" }
+  })).status, 403);
+
+  // 5. Role escalation via public registration is blocked
+  const escReg = await req(baseUrl, "/api/auth/register", {
+    method: "POST",
+    body: { name: "Escalator", email: "escalator@example.com", password: "Password123", role: "OWNER" }
+  });
+  assert.equal(escReg.status, 201);
+  assert.equal(escReg.json.user.role, "STUDENT");
+
+  // Client & Student cannot read audit_events
+  const clientAuth = await req(baseUrl, "/api/auth/demo", { method: "POST", body: { role: "CLIENT" } });
+  assert.equal((await req(baseUrl, "/api/admin/audit", { cookie: clientAuth.cookie })).status, 403);
+  assert.equal((await req(baseUrl, "/api/admin/audit", { cookie: escReg.cookie })).status, 403);
+
+  // 6. Audit events recorded for bootstrap, user creation, settings
+  const auditRes = await req(baseUrl, "/api/admin/audit", { cookie: ownerCookie });
+  assert.equal(auditRes.status, 200);
+  const actions = new Set(auditRes.json.events.map((e) => e.action));
+  assert.ok(actions.has("OWNER_BOOTSTRAP"));
+  assert.ok(actions.has("USER_CREATED_BY_STAFF"));
+  assert.ok(actions.has("SETTINGS_UPDATED"));
+});
+
+test("Client Service Marketplace: /api/services catalog, INR pricing, and selectedPackage booking", async (t) => {
+  const { server, db, baseUrl } = await startTestServer();
+  t.after(() => {
+    server.close();
+    db.close();
+  });
+
+  const svcRes = await req(baseUrl, "/api/services");
+  assert.equal(svcRes.status, 200);
+  assert.equal(svcRes.json.categories.length, 7);
+  assert.ok(svcRes.json.services.length >= 12);
+  assert.ok(svcRes.json.packageBuilderItems.length >= 8);
+
+  const indexRes = await req(baseUrl, "/index.html");
+  assert.equal(indexRes.status, 200);
+  assert.match(indexRes.text, /Your Vision\./);
+  assert.match(indexRes.text, /id="services-marketplace"/);
+  assert.match(indexRes.text, /id="pricing-packages"/);
+  assert.match(indexRes.text, /id="package-builder"/);
+  assert.match(indexRes.text, /id="faq"/);
+  assert.match(indexRes.text, /academy\.html/);
+  assert.match(indexRes.text, /internships\.html/);
+
+  const clientAuth = await req(baseUrl, "/api/auth/demo", { method: "POST", body: { role: "CLIENT" } });
+  const enqRes = await req(baseUrl, "/api/enquiries", {
+    method: "POST",
+    cookie: clientAuth.cookie,
+    body: {
+      fullName: "Aria Vance",
+      email: "client@lastonestudio.demo",
+      company: "Solstice Coffee Roasters",
+      projectType: "Other / Custom Project",
+      services: ["Video editing and post production", "Meta Ads"],
+      selectedPackage: "Custom Package: 10x Instagram Reels Editing (₹9,990) + 1x Meta / Google Ads Management (Monthly) (₹4,999)",
+      description: "10 vertical reels plus monthly Meta Ads management.",
+      budget: "Indicative estimate: ₹14,989 (excluding ad spend & shoot extras)",
+      timeline: "Within 1 month"
+    }
+  });
+  assert.equal(enqRes.status, 201);
+
+  const listRes = await req(baseUrl, "/api/client/enquiries", { cookie: clientAuth.cookie });
+  assert.equal(listRes.status, 200);
+  const booked = listRes.json.enquiries.find((e) => e.id === enqRes.json.enquiry.id);
+  assert.ok(booked);
+  assert.match(booked.selectedPackage, /Custom Package/);
+});

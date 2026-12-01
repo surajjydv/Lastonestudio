@@ -1,0 +1,173 @@
+const menuButton = document.querySelector(".menu-toggle");
+const navigation = document.querySelector(".primary-nav");
+
+menuButton.addEventListener("click", () => {
+  const isExpanded = menuButton.getAttribute("aria-expanded") === "true";
+  menuButton.setAttribute("aria-expanded", String(!isExpanded));
+  menuButton.setAttribute("aria-label", isExpanded ? "Open menu" : "Close menu");
+  navigation.classList.toggle("is-open", !isExpanded);
+});
+
+navigation.addEventListener("click", (event) => {
+  if (event.target.closest("a")) {
+    menuButton.setAttribute("aria-expanded", "false");
+    menuButton.setAttribute("aria-label", "Open menu");
+    navigation.classList.remove("is-open");
+  }
+});
+
+const revealObserver = new IntersectionObserver((entries, observer) => {
+  entries.forEach((entry) => {
+    if (entry.isIntersecting) {
+      entry.target.classList.add("is-visible");
+      observer.unobserve(entry.target);
+    }
+  });
+}, { threshold: 0.12 });
+
+document.querySelectorAll(".reveal").forEach((element) => revealObserver.observe(element));
+document.querySelector("#year").textContent = new Date().getFullYear();
+
+const projectForm = document.querySelector("#project-enquiry-form");
+
+if (projectForm) {
+  const projectTypes = {
+    "film-production": "Film Production",
+    "commercial-advertisement": "Commercial Advertisement",
+    "music-video": "Music Video",
+    photography: "Photography",
+    videography: "Videography",
+    "video-editing": "Video Editing",
+    "social-media-management": "Social Media Management",
+    "digital-marketing": "Digital Marketing",
+    other: "Other / Custom Project"
+  };
+  const queryParams = new URLSearchParams(window.location.search);
+  const requestedType = queryParams.get("type");
+  if (requestedType && projectTypes[requestedType]) {
+    projectForm.elements.projectType.value = projectTypes[requestedType];
+  }
+
+  const serviceChoices = projectForm.querySelectorAll('input[name="services"]');
+  const requestedServices = (queryParams.get("services") || "")
+    .split(",")
+    .map((s) => s.trim().toLowerCase())
+    .filter(Boolean);
+  if (requestedServices.length > 0) {
+    serviceChoices.forEach((choice) => {
+      if (requestedServices.includes(choice.value.toLowerCase())) {
+        choice.checked = true;
+      }
+    });
+  }
+
+  const requestedPkg = queryParams.get("pkg");
+  if (requestedPkg && projectForm.elements.selectedPackage) {
+    projectForm.elements.selectedPackage.value = requestedPkg;
+  }
+  const requestedEstimate = queryParams.get("estimate");
+  if (requestedEstimate && projectForm.elements.budget && !projectForm.elements.budget.value) {
+    projectForm.elements.budget.value = requestedEstimate;
+  }
+  const requestedNotes = queryParams.get("notes");
+  if (requestedNotes && projectForm.elements.description && !projectForm.elements.description.value) {
+    projectForm.elements.description.value = requestedNotes;
+  }
+
+  const serviceError = document.querySelector("#services-error");
+  const references = projectForm.elements.references;
+  const submissionState = document.querySelector("#submission-state");
+
+  serviceChoices.forEach((choice) => {
+    choice.addEventListener("change", () => {
+      if ([...serviceChoices].some((service) => service.checked)) {
+        serviceError.textContent = "";
+        projectForm.querySelector(".project-services").removeAttribute("aria-invalid");
+      }
+    });
+  });
+
+  projectForm.addEventListener("submit", async (event) => {
+    event.preventDefault();
+    const selectedServices = [...serviceChoices].filter((service) => service.checked);
+    if (selectedServices.length === 0) {
+      serviceError.textContent = "Select at least one service to continue.";
+      projectForm.querySelector(".project-services").setAttribute("aria-invalid", "true");
+      serviceChoices[0].focus();
+      return;
+    }
+
+    const referenceLinks = references.value.split("\n").map((link) => link.trim()).filter(Boolean);
+    const hasInvalidReference = referenceLinks.some((link) => {
+      try {
+        const parsedLink = new URL(link);
+        return !["http:", "https:"].includes(parsedLink.protocol);
+      } catch {
+        return true;
+      }
+    });
+    references.setCustomValidity(hasInvalidReference ? "Enter complete http:// or https:// links, one per line." : "");
+    if (!projectForm.reportValidity()) return;
+
+    const payload = {
+      fullName: projectForm.elements.fullName.value.trim(),
+      email: projectForm.elements.email.value.trim(),
+      phone: projectForm.elements.phone.value.trim(),
+      company: projectForm.elements.company.value.trim(),
+      projectType: projectForm.elements.projectType.value,
+      services: selectedServices.map((s) => s.value),
+      selectedPackage: projectForm.elements.selectedPackage ? projectForm.elements.selectedPackage.value.trim() : "",
+      description: projectForm.elements.description.value.trim(),
+      budget: projectForm.elements.budget.value.trim(),
+      timeline: projectForm.elements.timeline.value,
+      references: referenceLinks
+    };
+
+    try {
+      const res = await fetch("/api/enquiries", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        credentials: "same-origin",
+        body: JSON.stringify(payload)
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) throw new Error(data.error || `Submission failed (${res.status})`);
+      submissionState.style.background = "#e9f4c4";
+      submissionState.style.color = "#273409";
+      submissionState.style.borderLeftColor = "#788f27";
+      submissionState.innerHTML = `<strong>Enquiry received — Reference ${data.enquiry.refCode}.</strong><span>Our studio producer will review your brief and post a quotation in the <a href="client-portal.html" style="text-decoration:underline;font-weight:700">Client Portal</a>.</span>`;
+      submissionState.hidden = false;
+      submissionState.focus();
+      projectForm.reset();
+    } catch (err) {
+      submissionState.style.background = "#f7e9e4";
+      submissionState.style.color = "#6f3128";
+      submissionState.style.borderLeftColor = "var(--coral)";
+      submissionState.replaceChildren();
+      const errTitle = document.createElement("strong");
+      errTitle.textContent = "Unable to reach studio API.";
+      const errSpan = document.createElement("span");
+      errSpan.textContent = err.message || "Start the backend server (npm start) to submit and track enquiries.";
+      submissionState.append(errTitle, errSpan);
+      submissionState.hidden = false;
+      submissionState.focus();
+    }
+  });
+
+  references.addEventListener("input", () => references.setCustomValidity(""));
+}
+
+const portfolioFilters = document.querySelectorAll("[data-portfolio-filter]");
+const portfolioItems = document.querySelectorAll("[data-portfolio-category]");
+
+portfolioFilters.forEach((button) => {
+  button.addEventListener("click", () => {
+    const selectedCategory = button.dataset.portfolioFilter;
+    portfolioFilters.forEach((filter) => {
+      filter.setAttribute("aria-pressed", String(filter === button));
+    });
+    portfolioItems.forEach((item) => {
+      item.hidden = selectedCategory !== "all" && item.dataset.portfolioCategory !== selectedCategory;
+    });
+  });
+});
