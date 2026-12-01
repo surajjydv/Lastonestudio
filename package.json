@@ -5,7 +5,8 @@
   "private": true,
   "description": "LAST ONE STUDIO digital platform — commercial production showcase, Creative Academy, Internship ecosystem, and Client/Student/PM portals.",
   "scripts": {
-    "start": "node server.js",
+    "dev": "node --watch backend/server.js",
+    "start": "node backend/server.js",
     "test": "node tests/verify_platform.mjs"
   },
   "engines": {

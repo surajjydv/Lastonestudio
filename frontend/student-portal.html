@@ -4,14 +4,14 @@
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <meta name="theme-color" content="#101a17" />
-    <meta name="description" content="LAST ONE STUDIO Internal PM & Mentor Hub — manage client enquiries, task breakdowns, ranked talent assignment, mentor QA, and internship screening." />
-    <title>Studio PM Hub — LAST ONE STUDIO</title>
+    <meta name="description" content="LAST ONE STUDIO Student & Intern Portal — track courses, practical assessments, internship applications, and supervised project deliverables." />
+    <title>Student &amp; Intern Portal — LAST ONE STUDIO</title>
     <link rel="preconnect" href="https://fonts.googleapis.com" />
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
     <link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&family=Manrope:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
-    <link rel="stylesheet" href="styles.css" />
-    <link rel="stylesheet" href="production-pages.css" />
-    <link rel="stylesheet" href="portal.css" />
+    <link rel="stylesheet" href="css/styles.css" />
+    <link rel="stylesheet" href="css/production-pages.css" />
+    <link rel="stylesheet" href="css/portal.css" />
   </head>
   <body>
     <a class="skip-link" href="#main">Skip to content</a>
@@ -37,8 +37,8 @@
           <summary>Portals</summary>
           <div class="nav-dropdown-panel">
             <a href="client-portal.html">Client Portal</a>
-            <a href="student-portal.html">Student &amp; Intern Portal</a>
-            <a href="studio-pm.html" aria-current="page">Studio PM Hub</a>
+            <a href="student-portal.html" aria-current="page">Student &amp; Intern Portal</a>
+            <a href="studio-pm.html">Studio PM Hub</a>
           </div>
         </details>
         <a class="nav-cta" href="start-project.html">Start a project <span aria-hidden="true">&nearr;</span></a>
@@ -49,17 +49,18 @@
       <section class="portal-hero" aria-labelledby="page-title">
         <div class="wrap portal-hero-inner">
           <div>
-            <p class="eyebrow light-eyebrow"><span>INTERNAL ECOSYSTEM</span> Studio PM &amp; Mentor Hub</p>
-            <h1 id="page-title">Break down.<br /><em>Assign &amp; review.</em></h1>
+            <p class="eyebrow light-eyebrow"><span>DIVISION B</span> Student &amp; Intern Workspace</p>
+            <h1 id="page-title">Build craft.<br /><em>Deliver under review.</em></h1>
           </div>
-          <p class="portal-hero-sub">The central bridge between commercial client productions and the Creative Academy. Route tasks by skill, category, and QA approval.</p>
+          <p class="portal-hero-sub">Track Pathway A coursework, check Pathway B internship screening, and submit deliverables for practice and supervised client projects.</p>
         </div>
       </section>
 
       <section class="portal-shell">
         <div class="wrap">
           <div id="auth-strip-mount"></div>
-          <div id="pm-dashboard-mount"></div>
+          <div id="auth-forms-mount"></div>
+          <div id="student-dashboard-mount"></div>
         </div>
       </section>
     </main>
@@ -78,10 +79,10 @@
         </div>
         <a class="back-top" href="#top">Back to top <span aria-hidden="true">&uarr;</span></a>
       </div>
-      <div class="wrap footer-bottom"><span>&copy; <span id="year"></span> Last One Studio.</span><span>Internal Production &amp; Mentorship Control</span></div>
+      <div class="wrap footer-bottom"><span>&copy; <span id="year"></span> Last One Studio.</span><span>Division B — Academy &amp; Supervised Production</span></div>
     </footer>
 
-    <script src="script.js"></script>
-    <script type="module" src="studio-pm.js"></script>
+    <script src="js/script.js"></script>
+    <script type="module" src="js/student-portal.js"></script>
   </body>
 </html>

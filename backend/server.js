@@ -6,8 +6,11 @@ import { cleanupExpiredSessions } from "./src/auth.js";
 import { initDatabase } from "./src/db.js";
 import { handleApiRequest } from "./src/routes.js";
 
-const ROOT_DIR = path.dirname(fileURLToPath(import.meta.url));
-const ROOT_PREFIX = ROOT_DIR.endsWith(path.sep) ? ROOT_DIR : `${ROOT_DIR}${path.sep}`;
+const APP_ROOT_DIR = path.dirname(path.dirname(fileURLToPath(import.meta.url)));
+const FRONTEND_DIR = path.join(APP_ROOT_DIR, "frontend");
+const FRONTEND_PREFIX = FRONTEND_DIR.endsWith(path.sep)
+  ? FRONTEND_DIR
+  : `${FRONTEND_DIR}${path.sep}`;
 
 const MIME_TYPES = {
   ".html": "text/html; charset=utf-8",
@@ -23,6 +26,7 @@ const MIME_TYPES = {
 };
 
 const BLOCKED_PREFIXES = [
+  "/backend/",
   "/src/",
   "/data/",
   "/tests/",
@@ -82,8 +86,13 @@ export function createAppServer({ dbPath = process.env.DB_PATH } = {}) {
       return res.end("Not Found");
     }
 
-    const resolved = path.resolve(ROOT_DIR, `.${safePath}`);
-    if (!resolved.toLowerCase().startsWith(ROOT_PREFIX.toLowerCase())) {
+    const extension = path.extname(safePath).toLowerCase();
+    const assetPath =
+      !safePath.slice(1).includes("/") && [".css", ".js"].includes(extension)
+        ? `/${extension.slice(1)}${safePath}`
+        : safePath;
+    const resolved = path.resolve(FRONTEND_DIR, `.${assetPath}`);
+    if (!resolved.toLowerCase().startsWith(FRONTEND_PREFIX.toLowerCase())) {
       res.writeHead(403, { "Content-Type": "text/plain; charset=utf-8", ...SECURITY_HEADERS });
       return res.end("Forbidden");
     }

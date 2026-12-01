@@ -9,7 +9,11 @@ import {
 } from "./auth.js";
 import { PROJECT_CATEGORIES, WORKFLOW_STAGES, recordAuditEvent, withTransaction } from "./db.js";
 import { ROLES, canAssignRole, hasPermission } from "./permissions.js";
-import { PACKAGE_BUILDER_ITEMS, SERVICE_CATEGORIES, SERVICE_ITEMS } from "../service-catalog.js";
+import {
+  PACKAGE_BUILDER_ITEMS,
+  SERVICE_CATEGORIES,
+  SERVICE_ITEMS
+} from "../../frontend/js/service-catalog.js";
 
 const rateBuckets = new Map();
 const RATE_WINDOW_MS = 60_000;

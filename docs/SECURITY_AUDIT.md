@@ -1,14 +1,14 @@
 # LAST ONE STUDIO — Security & Architecture Audit
 
 ## 1. Authentication & Session Security
-- **Password Hashing**: `crypto.scryptSync` with 16-byte random salt and `crypto.timingSafeEqual` verification (`src/auth.js`).
+- **Password Hashing**: `crypto.scryptSync` with 16-byte random salt and `crypto.timingSafeEqual` verification (`backend/src/auth.js`).
 - **Sessions**: 32-byte cryptographically random tokens stored in `sessions` with 7-day TTL (`expires_at`). Sessions rotate on login/register (`invalidateRequestSession`), invalidate on logout (`POST /api/auth/logout`), and expired sessions are purged on server startup (`cleanupExpiredSessions`).
 - **Cookies**: `HttpOnly; SameSite=Lax`; `; Secure` is added automatically when `NODE_ENV=production` or `COOKIE_SECURE=true`.
 - **Production Demo Guard**: `POST /api/auth/demo` returns `403 Forbidden` when `NODE_ENV=production`. `/api/auth/me` returns `demoEnabled: false` in production so demo login buttons are not rendered. `OWNER` has no demo login option.
 - **First-Owner Bootstrap**: Configured exclusively via `OWNER_BOOTSTRAP_EMAIL`, `OWNER_BOOTSTRAP_PASSWORD` (min 12 chars in production), and optional `OWNER_BOOTSTRAP_NAME`. Never hardcoded.
 
 ## 2. Role-Based Access Control (RBAC)
-Enforced server-side via `src/permissions.js` (`hasPermission`, `canAssignRole`) and `src/routes.js`:
+Enforced server-side via `backend/src/permissions.js` (`hasPermission`, `canAssignRole`) and `backend/src/routes.js`:
 
 | Role | Scope & Restrictions |
 |---|---|
@@ -21,7 +21,7 @@ Enforced server-side via `src/permissions.js` (`hasPermission`, `canAssignRole`)
 ## 3. Transport, Input & File Security
 - **CSRF**: `SameSite=Lax` cookies plus `Origin` vs `Host` verification (`isSameOriginRequest`) rejecting cross-origin state-changing requests (`403`).
 - **Rate Limiting**: Per-IP sliding-window limiter on `/api/auth/login`, `/api/auth/register`, `/api/enquiries`, and `/api/internships/apply` (`429`, configurable via `RATE_LIMIT_MAX`).
-- **Static Server**: Case-insensitive blocklist (`/src/`, `/data/`, `/tests/`, `/docs/`, `/server.js`, `/package.json`, `/memory.md`, `/readme.md`), dotfile blocking (`/.`), `try/catch` URI decoding (`400`), and `ROOT_DIR + path.sep` traversal checks.
+- **Static Server**: Serves only `frontend/`, maps the existing top-level CSS and JavaScript URLs to `frontend/css/` and `frontend/js/`, and applies a case-insensitive blocklist (`/backend/`, `/src/`, `/data/`, `/tests/`, `/docs/`, `/server.js`, `/package.json`, `/memory.md`, `/readme.md`). Dotfiles (`/.`) are blocked, URI decoding errors return `400`, and resolved paths are checked against the frontend root.
 - **Security Headers**: `X-Content-Type-Options: nosniff`, `X-Frame-Options: DENY`, `Referrer-Policy: strict-origin-when-cross-origin`.
 - **SQLi / XSS**: Parameterized SQLite queries throughout; `http:`/`https:` URL validation; `esc()` escaping in portal UIs and `textContent` error rendering in `script.js`.
 

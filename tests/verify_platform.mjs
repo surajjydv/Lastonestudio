@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import fs from "node:fs";
 import test from "node:test";
-import { createAppServer } from "../server.js";
+import { createAppServer } from "../backend/server.js";
 
 async function startTestServer() {
   const { server, db } = createAppServer({ dbPath: ":memory:" });
@@ -57,18 +57,31 @@ test("Static pages serve 200 and internal files are blocked", async (t) => {
     "/post-production.html",
     "/digital-creative.html",
     "/styles.css",
+    "/css/styles.css",
     "/production-pages.css",
+    "/css/production-pages.css",
     "/portal.css",
+    "/css/portal.css",
     "/marketplace.css",
+    "/css/marketplace.css",
     "/script.js",
+    "/js/script.js",
     "/portal-common.js",
+    "/js/portal-common.js",
     "/marketplace.js",
+    "/js/marketplace.js",
     "/service-catalog.js",
+    "/js/service-catalog.js",
     "/academy.js",
+    "/js/academy.js",
     "/internships.js",
+    "/js/internships.js",
     "/client-portal.js",
+    "/js/client-portal.js",
     "/student-portal.js",
-    "/studio-pm.js"
+    "/js/student-portal.js",
+    "/studio-pm.js",
+    "/js/studio-pm.js"
   ];
 
   for (const file of publicFiles) {
@@ -76,7 +89,13 @@ test("Static pages serve 200 and internal files are blocked", async (t) => {
     assert.equal(r.status, 200, `Expected 200 for ${file}, got ${r.status}`);
   }
 
-  for (const blocked of ["/server.js", "/src/db.js", "/package.json", "/tests/verify_platform.mjs"]) {
+  for (const blocked of [
+    "/backend/server.js",
+    "/server.js",
+    "/src/db.js",
+    "/package.json",
+    "/tests/verify_platform.mjs"
+  ]) {
     const r = await req(baseUrl, blocked);
     assert.equal(r.status, 404, `Expected 404 for ${blocked}, got ${r.status}`);
   }

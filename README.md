@@ -14,9 +14,20 @@ Digital platform for **LAST ONE STUDIO**, combining commercial media production 
 
 ## Architecture
 
-- **Frontend**: Vanilla HTML, CSS (`styles.css`, `production-pages.css`, `portal.css`), and ES modules (`script.js`, `portal-common.js`, `academy.js`, `internships.js`, `client-portal.js`, `student-portal.js`, `studio-pm.js`).
-- **Backend**: Zero-dependency Node.js HTTP server (`server.js`) using `node:http`, `node:crypto`, and built-in `node:sqlite` (`src/db.js`, `src/auth.js`, `src/routes.js`).
+- **Frontend**: Vanilla HTML pages in `frontend/`, stylesheets in `frontend/css/`, and ES modules in `frontend/js/`. The server preserves the existing page and asset URLs, so the UI and navigation remain unchanged.
+- **Backend**: Zero-dependency Node.js HTTP server in `backend/server.js`, with database, authentication, permissions, and API routes in `backend/src/`.
 - **Persistence**: Local SQLite database (`data/lastone.db`) seeded on first startup with courses, internship tracks, sample projects, and demo accounts.
+
+```text
+frontend/
+  css/
+  js/
+backend/
+  server.js
+  src/
+tests/
+docs/
+```
 
 ## Setup
 
@@ -25,10 +36,17 @@ Requires **Node.js 22+** (built-in `node:sqlite`).
 ```bash
 git clone <repository-url>
 cd "lastone studio"
+npm run dev
+```
+
+For a normal (non-watch) start:
+
+```bash
 npm start
 ```
 
 Open `http://127.0.0.1:3000`.
+If port `3000` is already in use, set another port before starting (PowerShell: `$env:PORT=3001; npm run dev`).
 
 ### Verify
 
