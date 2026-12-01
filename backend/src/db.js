@@ -2,6 +2,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { DatabaseSync } from "node:sqlite";
 import { hashPassword } from "./auth.js";
+import { createPostgresDatabase } from "./postgres.js";
 
 export const WORKFLOW_STAGES = [
   "ENQUIRY",
@@ -64,7 +65,14 @@ export function getDefaultDbPath() {
   return path.join(process.cwd(), "data", "lastone.db");
 }
 
-export function initDatabase(dbPath = getDefaultDbPath()) {
+export async function initDatabase(dbPath = getDefaultDbPath()) {
+  if (dbPath !== ":memory:" && process.env.SUPABASE_DB_URL) {
+    const db = await createPostgresDatabase(process.env.SUPABASE_DB_URL);
+    await seedCatalogAndDemoData(db);
+    await bootstrapOwnerFromEnv(db);
+    return db;
+  }
+
   if (dbPath !== ":memory:") {
     fs.mkdirSync(path.dirname(dbPath), { recursive: true });
   }
@@ -80,11 +88,13 @@ export function initDatabase(dbPath = getDefaultDbPath()) {
       id INTEGER PRIMARY KEY AUTOINCREMENT,
       name TEXT NOT NULL,
       email TEXT NOT NULL UNIQUE,
-      password_hash TEXT NOT NULL,
+      password_hash TEXT,
       role TEXT NOT NULL CHECK (role IN ('OWNER','ADMIN','PM','MENTOR','PROFESSIONAL','INTERN','STUDENT','CLIENT')),
       skills_json TEXT NOT NULL DEFAULT '[]',
       availability_hours INTEGER NOT NULL DEFAULT 20,
       portfolio_url TEXT NOT NULL DEFAULT '',
+      email_verified INTEGER NOT NULL DEFAULT 1,
+      google_sub TEXT UNIQUE,
       created_at TEXT NOT NULL
     );
 
@@ -208,37 +218,69 @@ export function initDatabase(dbPath = getDefaultDbPath()) {
       value TEXT NOT NULL,
       updated_at TEXT NOT NULL
     );
+
+    CREATE TABLE IF NOT EXISTS email_otps (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      email TEXT NOT NULL,
+      purpose TEXT NOT NULL CHECK (purpose IN ('register','password_reset')),
+      code_hash TEXT NOT NULL,
+      payload_json TEXT NOT NULL DEFAULT '{}',
+      attempts INTEGER NOT NULL DEFAULT 0,
+      expires_at TEXT NOT NULL,
+      consumed_at TEXT,
+      created_at TEXT NOT NULL
+    );
+    CREATE INDEX IF NOT EXISTS email_otps_email_purpose_idx ON email_otps(email, purpose, created_at DESC);
+
+    CREATE TABLE IF NOT EXISTS google_oauth_states (
+      state_hash TEXT PRIMARY KEY,
+      role TEXT NOT NULL CHECK (role IN ('CLIENT','STUDENT')),
+      expires_at TEXT NOT NULL,
+      created_at TEXT NOT NULL
+    );
   `);
 
-  migrateExistingSchema(db);
-  seedCatalogAndDemoData(db);
-  bootstrapOwnerFromEnv(db);
+  await migrateExistingSchema(db);
+  await seedCatalogAndDemoData(db);
+  await bootstrapOwnerFromEnv(db);
   return db;
 }
 
-function migrateExistingSchema(db) {
+async function migrateExistingSchema(db) {
   const userTable = db.prepare("SELECT sql FROM sqlite_master WHERE type='table' AND name='users'").get();
   if (userTable && !userTable.sql.includes("'OWNER'")) {
     db.exec("PRAGMA foreign_keys = OFF;");
-    withTransaction(db, () => {
+    await withTransaction(db, async () => {
       db.exec(`
         CREATE TABLE users_migrated (
           id INTEGER PRIMARY KEY AUTOINCREMENT,
           name TEXT NOT NULL,
           email TEXT NOT NULL UNIQUE,
-          password_hash TEXT NOT NULL,
+          password_hash TEXT,
           role TEXT NOT NULL CHECK (role IN ('OWNER','ADMIN','PM','MENTOR','PROFESSIONAL','INTERN','STUDENT','CLIENT')),
           skills_json TEXT NOT NULL DEFAULT '[]',
           availability_hours INTEGER NOT NULL DEFAULT 20,
           portfolio_url TEXT NOT NULL DEFAULT '',
+          email_verified INTEGER NOT NULL DEFAULT 1,
+          google_sub TEXT UNIQUE,
           created_at TEXT NOT NULL
         );
-        INSERT INTO users_migrated SELECT id, name, email, password_hash, role, skills_json, availability_hours, portfolio_url, created_at FROM users;
+        INSERT INTO users_migrated (id, name, email, password_hash, role, skills_json, availability_hours, portfolio_url, created_at)
+        SELECT id, name, email, password_hash, role, skills_json, availability_hours, portfolio_url, created_at FROM users;
         DROP TABLE users;
         ALTER TABLE users_migrated RENAME TO users;
       `);
     });
     db.exec("PRAGMA foreign_keys = ON;");
+  }
+
+  const userCols = db.prepare("PRAGMA table_info(users)").all();
+  if (!userCols.some((c) => c.name === "email_verified")) {
+    db.exec("ALTER TABLE users ADD COLUMN email_verified INTEGER NOT NULL DEFAULT 1;");
+  }
+  if (!userCols.some((c) => c.name === "google_sub")) {
+    db.exec("ALTER TABLE users ADD COLUMN google_sub TEXT;");
+    db.exec("CREATE UNIQUE INDEX IF NOT EXISTS users_google_sub_idx ON users(google_sub);");
   }
 
   const projectCols = db.prepare("PRAGMA table_info(projects)").all();
@@ -252,20 +294,20 @@ function migrateExistingSchema(db) {
   }
 }
 
-export function recordAuditEvent(db, { actorUserId = null, actorRole = "SYSTEM", action, targetType, targetId, details = {} }) {
-  db.prepare(
+export async function recordAuditEvent(db, { actorUserId = null, actorRole = "SYSTEM", action, targetType, targetId, details = {} }) {
+  await db.prepare(
     `INSERT INTO audit_events (actor_user_id, actor_role, action, target_type, target_id, details_json, created_at)
      VALUES (?, ?, ?, ?, ?, ?, ?)`
   ).run(actorUserId, actorRole, action, targetType, String(targetId), JSON.stringify(details), new Date().toISOString());
 }
 
-function bootstrapOwnerFromEnv(db) {
+async function bootstrapOwnerFromEnv(db) {
   const email = String(process.env.OWNER_BOOTSTRAP_EMAIL || "").trim().toLowerCase();
   const password = String(process.env.OWNER_BOOTSTRAP_PASSWORD || "");
   const name = String(process.env.OWNER_BOOTSTRAP_NAME || "Studio Owner").trim();
   if (!email || !password) return;
 
-  const existingOwner = db.prepare("SELECT id FROM users WHERE role = 'OWNER'").get();
+  const existingOwner = await db.prepare("SELECT id FROM users WHERE role = 'OWNER'").get();
   if (existingOwner) return;
 
   const minLen = process.env.NODE_ENV === "production" ? 12 : 8;
@@ -273,18 +315,18 @@ function bootstrapOwnerFromEnv(db) {
     throw new Error(`OWNER_BOOTSTRAP_PASSWORD must be at least ${minLen} characters.`);
   }
 
-  const existingEmail = db.prepare("SELECT id FROM users WHERE email = ?").get(email);
+  const existingEmail = await db.prepare("SELECT id FROM users WHERE email = ?").get(email);
   if (existingEmail) return;
 
   const now = new Date().toISOString();
-  withTransaction(db, () => {
-    const res = db
+  await withTransaction(db, async () => {
+    const res = await db
       .prepare(
         `INSERT INTO users (name, email, password_hash, role, skills_json, availability_hours, portfolio_url, created_at)
          VALUES (?, ?, ?, 'OWNER', '["Studio Leadership"]', 40, '', ?)`
       )
       .run(name, email, hashPassword(password), now);
-    recordAuditEvent(db, {
+    await recordAuditEvent(db, {
       actorUserId: Number(res.lastInsertRowid),
       actorRole: "OWNER",
       action: "OWNER_BOOTSTRAP",
@@ -295,10 +337,11 @@ function bootstrapOwnerFromEnv(db) {
   });
 }
 
-export function withTransaction(db, fn) {
+export async function withTransaction(db, fn) {
+  if (db.isPostgres) return db.transaction(fn);
   db.exec("BEGIN IMMEDIATE;");
   try {
-    const result = fn();
+    const result = await fn();
     db.exec("COMMIT;");
     return result;
   } catch (err) {
@@ -311,32 +354,32 @@ export function withTransaction(db, fn) {
   }
 }
 
-function seedCatalogAndDemoData(db) {
-  const courseCount = db.prepare("SELECT COUNT(*) AS count FROM courses").get().count;
+async function seedCatalogAndDemoData(db) {
+  const courseCount = (await db.prepare("SELECT COUNT(*) AS count FROM courses").get()).count;
   if (courseCount === 0) {
     const insertCourse = db.prepare(
       `INSERT INTO courses (slug, title, category, format, duration_weeks, modules_json, assignment_prompt)
        VALUES (?, ?, ?, ?, ?, ?, ?)`
     );
     for (const c of COURSE_CATALOG) {
-      insertCourse.run(c.slug, c.title, c.category, c.format, c.weeks, JSON.stringify(c.modules), c.assignment);
+      await insertCourse.run(c.slug, c.title, c.category, c.format, c.weeks, JSON.stringify(c.modules), c.assignment);
     }
   }
 
-  const trackCount = db.prepare("SELECT COUNT(*) AS count FROM internship_tracks").get().count;
+  const trackCount = (await db.prepare("SELECT COUNT(*) AS count FROM internship_tracks").get()).count;
   if (trackCount === 0) {
     const insertTrack = db.prepare(
       `INSERT INTO internship_tracks (slug, title, division, eligibility, compensation_terms, assessment_prompt)
        VALUES (?, ?, ?, ?, ?, ?)`
     );
     for (const t of INTERNSHIP_TRACKS) {
-      insertTrack.run(t.slug, t.title, t.division, t.eligibility, t.terms, t.prompt);
+      await insertTrack.run(t.slug, t.title, t.division, t.eligibility, t.terms, t.prompt);
     }
   }
 
   const isProd = process.env.NODE_ENV === "production";
   const allowDemoSeed = !isProd || process.env.SEED_DEMO_DATA === "true";
-  const userCount = db.prepare("SELECT COUNT(*) AS count FROM users").get().count;
+  const userCount = (await db.prepare("SELECT COUNT(*) AS count FROM users").get()).count;
   if (userCount === 0 && allowDemoSeed) {
     const now = new Date().toISOString();
     const demoPass = hashPassword("LastOneDemo!2026");
@@ -345,34 +388,34 @@ function seedCatalogAndDemoData(db) {
        VALUES (?, ?, ?, ?, ?, ?, ?, ?)`
     );
 
-    const clientId = insertUser.run("Aria Vance (Solstice Coffee)", "client@lastonestudio.demo", demoPass, "CLIENT", "[]", 0, "", now).lastInsertRowid;
-    const studentId = insertUser.run("Kabir Mehta", "student@lastonestudio.demo", demoPass, "STUDENT", JSON.stringify(["Video Editing", "Content Creation"]), 18, "https://vimeo.com/kabirmehta-reel", now).lastInsertRowid;
-    const internId = insertUser.run("Nadia Lin", "intern@lastonestudio.demo", demoPass, "INTERN", JSON.stringify(["Video Editing", "Reels Editing", "Graphic Design", "Thumbnail Design"]), 28, "https://behance.net/nadialin", now).lastInsertRowid;
-    const proId = insertUser.run("Marcus Thorne", "pro@lastonestudio.demo", demoPass, "PROFESSIONAL", JSON.stringify(["Meta Ads", "Google Ads", "Cinematography", "Color Grading"]), 35, "https://lastonestudio.com/roster/marcus", now).lastInsertRowid;
-    const mentorId = insertUser.run("Devon Brooks (Senior Mentor)", "mentor@lastonestudio.demo", demoPass, "MENTOR", JSON.stringify(["Video Editing", "Color Grading", "Mentor Review"]), 30, "", now).lastInsertRowid;
-    insertUser.run("Elena Rostova (Studio PM)", "pm@lastonestudio.demo", demoPass, "PM", JSON.stringify(["Creative Direction", "Project Management"]), 40, "", now);
-    insertUser.run("Soren Lindqvist (Studio Admin)", "admin@lastonestudio.demo", demoPass, "ADMIN", JSON.stringify(["Operations", "Academy Management"]), 40, "", now);
+    const clientId = (await insertUser.run("Aria Vance (Solstice Coffee)", "client@lastonestudio.demo", demoPass, "CLIENT", "[]", 0, "", now)).lastInsertRowid;
+    const studentId = (await insertUser.run("Kabir Mehta", "student@lastonestudio.demo", demoPass, "STUDENT", JSON.stringify(["Video Editing", "Content Creation"]), 18, "https://vimeo.com/kabirmehta-reel", now)).lastInsertRowid;
+    const internId = (await insertUser.run("Nadia Lin", "intern@lastonestudio.demo", demoPass, "INTERN", JSON.stringify(["Video Editing", "Reels Editing", "Graphic Design", "Thumbnail Design"]), 28, "https://behance.net/nadialin", now)).lastInsertRowid;
+    const proId = (await insertUser.run("Marcus Thorne", "pro@lastonestudio.demo", demoPass, "PROFESSIONAL", JSON.stringify(["Meta Ads", "Google Ads", "Cinematography", "Color Grading"]), 35, "https://lastonestudio.com/roster/marcus", now)).lastInsertRowid;
+    const mentorId = (await insertUser.run("Devon Brooks (Senior Mentor)", "mentor@lastonestudio.demo", demoPass, "MENTOR", JSON.stringify(["Video Editing", "Color Grading", "Mentor Review"]), 30, "", now)).lastInsertRowid;
+    await insertUser.run("Elena Rostova (Studio PM)", "pm@lastonestudio.demo", demoPass, "PM", JSON.stringify(["Creative Direction", "Project Management"]), 40, "", now);
+    await insertUser.run("Soren Lindqvist (Studio Admin)", "admin@lastonestudio.demo", demoPass, "ADMIN", JSON.stringify(["Operations", "Academy Management"]), 40, "", now);
 
     // Seed Pathway A enrollment for student
-    const firstCourse = db.prepare("SELECT id FROM courses WHERE slug = ?").get("professional-video-editing");
+    const firstCourse = await db.prepare("SELECT id FROM courses WHERE slug = ?").get("professional-video-editing");
     if (firstCourse) {
-      db.prepare(
+      await db.prepare(
         `INSERT INTO enrollments (user_id, course_id, completed_modules_json, assignment_url, assignment_notes, assessment_score, skill_rating, internship_eligible, updated_at)
          VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`
       ).run(studentId, firstCourse.id, JSON.stringify([0, 1]), "https://vimeo.com/kabir-cut-1", "Rough cut submitted with sound stems.", 84, "PRACTICAL_READY", 1, now);
     }
 
     // Seed Pathway B direct internship for intern (no course required)
-    const editTrack = db.prepare("SELECT id FROM internship_tracks WHERE slug = ?").get("video-editing");
+    const editTrack = await db.prepare("SELECT id FROM internship_tracks WHERE slug = ?").get("video-editing");
     if (editTrack) {
-      db.prepare(
+      await db.prepare(
         `INSERT INTO internship_applications (user_id, track_id, applicant_name, applicant_email, portfolio_url, assessment_response, screening_score, status, mentor_notes, created_at)
          VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
       ).run(internId, editTrack.id, "Nadia Lin", "intern@lastonestudio.demo", "https://behance.net/nadialin", "Cut 3 rhythmic commercial reels using 120fps speed ramps.", 91, "ONBOARDED", "Strong pacing instincts; cleared for supervised client reels.", now);
     }
 
     // Seed a client enquiry + supervised commercial project (mirroring brief example)
-    const enqId = db.prepare(
+    const enqId = (await db.prepare(
       `INSERT INTO enquiries (ref_code, client_user_id, full_name, email, phone, company, project_type, services_json, description, budget, timeline, references_json, status, quote_amount, quote_notes, created_at)
        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
     ).run(
@@ -392,9 +435,9 @@ function seedCatalogAndDemoData(db) {
       "$8,500 / month",
       "Includes monthly content studio day, 20 reels, 4 hero spots, product stills, and paid Meta funnel.",
       now
-    ).lastInsertRowid;
+    )).lastInsertRowid;
 
-    const supProjId = db.prepare(
+    const supProjId = (await db.prepare(
       `INSERT INTO projects (code, enquiry_id, client_user_id, mentor_id, title, category, workflow_stage, brief, created_at)
        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`
     ).run(
@@ -407,18 +450,18 @@ function seedCatalogAndDemoData(db) {
       "IN_PROGRESS",
       "Full monthly Instagram & Meta campaign combining studio product shoot, reels editing, and paid acquisition.",
       now
-    ).lastInsertRowid;
+    )).lastInsertRowid;
 
     const insertTask = db.prepare(
       `INSERT INTO tasks (project_id, title, required_skill, assignee_id, status, deliverable_url, deliverable_notes, mentor_notes, created_at, updated_at)
        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
     );
-    insertTask.run(supProjId, "Reels Editing (Batch 1: 10 Reels)", "Video Editing", internId, "IN_PROGRESS", "", "", "Maintain 9:16 safe margins for Reels UI.", now, now);
-    insertTask.run(supProjId, "YouTube & Promo Thumbnail Design", "Graphic Design", internId, "QA_APPROVED", "https://cdn.lastonestudio.demo/solstice/thumbnails-v2.zip", "Delivered 4 high-contrast variants.", "Approved by Creative Director for client release.", now, now);
-    insertTask.run(supProjId, "Meta Ads Funnel & Retargeting Setup", "Meta Ads", proId, "IN_PROGRESS", "", "", "Managed directly by Performance Lead.", now, now);
+    await insertTask.run(supProjId, "Reels Editing (Batch 1: 10 Reels)", "Video Editing", internId, "IN_PROGRESS", "", "", "Maintain 9:16 safe margins for Reels UI.", now, now);
+    await insertTask.run(supProjId, "YouTube & Promo Thumbnail Design", "Graphic Design", internId, "QA_APPROVED", "https://cdn.lastonestudio.demo/solstice/thumbnails-v2.zip", "Delivered 4 high-contrast variants.", "Approved by Creative Director for client release.", now, now);
+    await insertTask.run(supProjId, "Meta Ads Funnel & Retargeting Setup", "Meta Ads", proId, "IN_PROGRESS", "", "", "Managed directly by Performance Lead.", now, now);
 
     // Practice Project for Academy learners
-    const pracProjId = db.prepare(
+    const pracProjId = (await db.prepare(
       `INSERT INTO projects (code, enquiry_id, client_user_id, mentor_id, title, category, workflow_stage, brief, created_at)
        VALUES (?, NULL, NULL, ?, ?, ?, ?, ?, ?)`
     ).run(
@@ -429,11 +472,11 @@ function seedCatalogAndDemoData(db) {
       "IN_PROGRESS",
       "Internal studio practice brief to build portfolio-ready commercial edits and sound design.",
       now
-    ).lastInsertRowid;
-    insertTask.run(pracProjId, "30-Second Spec Spot Cut & Sound Design", "Video Editing", studentId, "ASSIGNED", "", "", "Focus on rhythmic transitions and Foley punch.", now, now);
+    )).lastInsertRowid;
+    await insertTask.run(pracProjId, "30-Second Spec Spot Cut & Sound Design", "Video Editing", studentId, "ASSIGNED", "", "", "Focus on rhythmic transitions and Foley punch.", now, now);
 
     // Confidential Professional Project (off-limits to students/interns)
-    const proProjId = db.prepare(
+    const proProjId = (await db.prepare(
       `INSERT INTO projects (code, enquiry_id, client_user_id, title, category, workflow_stage, brief, created_at)
        VALUES (?, NULL, ?, ?, ?, ?, ?, ?)`
     ).run(
@@ -444,7 +487,7 @@ function seedCatalogAndDemoData(db) {
       "TASK_BREAKDOWN",
       "Confidential studio production reserved strictly for senior professionals.",
       now
-    ).lastInsertRowid;
-    insertTask.run(proProjId, "Theatrical Color Pass & Dolby Stem Mix", "Color Grading", proId, "ASSIGNED", "", "", "Strict NDA asset handling.", now, now);
+    )).lastInsertRowid;
+    await insertTask.run(proProjId, "Theatrical Color Pass & Dolby Stem Mix", "Color Grading", proId, "ASSIGNED", "", "", "Strict NDA asset handling.", now, now);
   }
 }

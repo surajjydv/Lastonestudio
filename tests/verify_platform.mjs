@@ -1,14 +1,21 @@
 import assert from "node:assert/strict";
 import fs from "node:fs";
+import path from "node:path";
 import test from "node:test";
 import { createAppServer } from "../backend/server.js";
 
+process.env.APP_SECRET = "unit-test-app-secret-with-at-least-32-chars";
+
 async function startTestServer() {
-  const { server, db } = createAppServer({ dbPath: ":memory:" });
+  const mailbox = {};
+  const mailer = async ({ to, text }) => {
+    mailbox[to] = text.match(/\b\d{6}\b/)?.[0];
+  };
+  const { server, db } = await createAppServer({ dbPath: ":memory:", mailer });
   await new Promise((resolve) => server.listen(0, "127.0.0.1", resolve));
   const addr = server.address();
   const baseUrl = `http://127.0.0.1:${addr.port}`;
-  return { server, db, baseUrl };
+  return { server, db, baseUrl, mailbox };
 }
 
 async function req(baseUrl, path, { method = "GET", body, cookie } = {}) {
@@ -30,7 +37,16 @@ async function req(baseUrl, path, { method = "GET", body, cookie } = {}) {
   }
   const setCookie = res.headers.get("set-cookie");
   const nextCookie = setCookie ? setCookie.split(";")[0] : cookie;
-  return { status: res.status, json, text, cookie: nextCookie };
+  return { status: res.status, json, text, cookie: nextCookie, setCookie };
+}
+
+async function registerAndVerify(baseUrl, mailbox, body) {
+  const registration = await req(baseUrl, "/api/auth/register", { method: "POST", body });
+  assert.equal(registration.status, 202);
+  return req(baseUrl, "/api/auth/verify-email", {
+    method: "POST",
+    body: { email: body.email, code: mailbox[body.email.toLowerCase()] }
+  });
 }
 
 test("Static pages serve 200 and internal files are blocked", async (t) => {
@@ -117,23 +133,98 @@ test("Catalog exposes 17 Academy courses and 12 Internship tracks", async (t) =>
   assert.equal(internRes.json.tracks.length, 12);
 });
 
-test("Pathway A & Pathway B operate independently with role-gated evaluation", async (t) => {
+test("Custom signup verification and password reset use one-time email codes", async (t) => {
+  const { server, db, baseUrl, mailbox } = await startTestServer();
+  t.after(() => {
+    server.close();
+    db.close();
+  });
+
+  const registration = await req(baseUrl, "/api/auth/register", {
+    method: "POST",
+    body: { name: "OTP User", email: "otp@example.com", password: "Password123", role: "STUDENT" }
+  });
+  assert.equal(registration.status, 202);
+  assert.equal(registration.json.verificationRequired, true);
+
+  const invalid = await req(baseUrl, "/api/auth/verify-email", {
+    method: "POST",
+    body: { email: "otp@example.com", code: "000000" }
+  });
+  assert.equal(invalid.status, 400);
+
+  const verified = await req(baseUrl, "/api/auth/verify-email", {
+    method: "POST",
+    body: { email: "otp@example.com", code: mailbox["otp@example.com"] }
+  });
+  assert.equal(verified.status, 201);
+  assert.ok(verified.cookie);
+
+  const resetRequest = await req(baseUrl, "/api/auth/password-reset/request", {
+    method: "POST",
+    body: { email: "otp@example.com" }
+  });
+  assert.equal(resetRequest.status, 200);
+  const reset = await req(baseUrl, "/api/auth/password-reset/confirm", {
+    method: "POST",
+    body: {
+      email: "otp@example.com",
+      code: mailbox["otp@example.com"],
+      password: "NewPassword456"
+    }
+  });
+  assert.equal(reset.status, 200);
+  assert.equal((await req(baseUrl, "/api/auth/me", { cookie: verified.cookie })).json.user, null);
+  assert.equal((await req(baseUrl, "/api/auth/login", {
+    method: "POST",
+    body: { email: "otp@example.com", password: "Password123" }
+  })).status, 401);
+  assert.equal((await req(baseUrl, "/api/auth/login", {
+    method: "POST",
+    body: { email: "otp@example.com", password: "NewPassword456" }
+  })).status, 200);
+});
+
+test("Google sign-in clearly reports when OAuth credentials are not configured", async (t) => {
+  const googleEnv = {
+    clientId: process.env.GOOGLE_CLIENT_ID,
+    clientSecret: process.env.GOOGLE_CLIENT_SECRET,
+    redirectUri: process.env.GOOGLE_REDIRECT_URI
+  };
+  delete process.env.GOOGLE_CLIENT_ID;
+  delete process.env.GOOGLE_CLIENT_SECRET;
+  delete process.env.GOOGLE_REDIRECT_URI;
+
   const { server, db, baseUrl } = await startTestServer();
+  t.after(() => {
+    server.close();
+    db.close();
+    if (googleEnv.clientId === undefined) delete process.env.GOOGLE_CLIENT_ID;
+    else process.env.GOOGLE_CLIENT_ID = googleEnv.clientId;
+    if (googleEnv.clientSecret === undefined) delete process.env.GOOGLE_CLIENT_SECRET;
+    else process.env.GOOGLE_CLIENT_SECRET = googleEnv.clientSecret;
+    if (googleEnv.redirectUri === undefined) delete process.env.GOOGLE_REDIRECT_URI;
+    else process.env.GOOGLE_REDIRECT_URI = googleEnv.redirectUri;
+  });
+
+  assert.equal((await req(baseUrl, "/api/auth/me")).json.googleEnabled, false);
+  assert.equal((await req(baseUrl, "/api/auth/google/start")).status, 503);
+});
+
+test("Pathway A & Pathway B operate independently with role-gated evaluation", async (t) => {
+  const { server, db, baseUrl, mailbox } = await startTestServer();
   t.after(() => {
     server.close();
     db.close();
   });
 
   // Pathway A: Register new student -> enroll -> progress -> PM evaluates
-  const regStudent = await req(baseUrl, "/api/auth/register", {
-    method: "POST",
-    body: {
+  const regStudent = await registerAndVerify(baseUrl, mailbox, {
       name: "Aarav Sharma",
       email: "aarav@example.com",
       password: "Password123",
       role: "STUDENT",
       skills: ["Video Editing", "DaVinci Resolve"]
-    }
   });
   assert.equal(regStudent.status, 201);
   const studentCookie = regStudent.cookie;
@@ -153,15 +244,12 @@ test("Pathway A & Pathway B operate independently with role-gated evaluation", a
   assert.equal(progress.status, 200);
 
   // Pathway B: Apply directly for internship WITHOUT enrolling in any course (fresh student)
-  const regDirect = await req(baseUrl, "/api/auth/register", {
-    method: "POST",
-    body: {
+  const regDirect = await registerAndVerify(baseUrl, mailbox, {
       name: "Zoya Khan",
       email: "zoya@example.com",
       password: "Password123",
       role: "STUDENT",
       skills: ["Photography"]
-    }
   });
   assert.equal(regDirect.status, 201);
   const directCookie = regDirect.cookie;
@@ -360,13 +448,14 @@ test("Full commercial workflow, confidentiality guard, revision loop & client is
 });
 
 test("All local HTML href and src targets exist on disk", () => {
-  const htmlFiles = fs.readdirSync(".").filter((f) => f.endsWith(".html"));
+  const frontendDir = path.join(process.cwd(), "frontend");
+  const htmlFiles = fs.readdirSync(frontendDir).filter((f) => f.endsWith(".html"));
   const missing = [];
   for (const file of htmlFiles) {
-    const content = fs.readFileSync(file, "utf8");
+    const content = fs.readFileSync(path.join(frontendDir, file), "utf8");
     for (const match of content.matchAll(/(?:href|src)="([^"#?]+)"/g)) {
       const target = match[1];
-      if (!target.startsWith("http") && !target.startsWith("mailto:") && !fs.existsSync(target)) {
+      if (!target.startsWith("http") && !target.startsWith("mailto:") && !fs.existsSync(path.join(frontendDir, target))) {
         missing.push(`${file} -> ${target}`);
       }
     }
@@ -412,7 +501,7 @@ test("Security: case-insensitive path blocking, malformed URI, CSRF, and logout 
 });
 
 test("Security: authorization boundaries and cross-user isolation", async (t) => {
-  const { server, db, baseUrl } = await startTestServer();
+  const { server, db, baseUrl, mailbox } = await startTestServer();
   t.after(() => {
     server.close();
     db.close();
@@ -435,9 +524,8 @@ test("Security: authorization boundaries and cross-user isolation", async (t) =>
   assert.equal((await req(baseUrl, "/api/client/projects", { cookie: studentAuth.cookie })).status, 403);
 
   // Cross-student isolation: student cannot modify another user's enrollment or task
-  const otherStudent = await req(baseUrl, "/api/auth/register", {
-    method: "POST",
-    body: { name: "Other Student", email: "other-student@example.com", password: "Password123", role: "STUDENT" }
+  const otherStudent = await registerAndVerify(baseUrl, mailbox, {
+    name: "Other Student", email: "other-student@example.com", password: "Password123", role: "STUDENT"
   });
   assert.equal(otherStudent.status, 201);
 
@@ -461,9 +549,8 @@ test("Security: authorization boundaries and cross-user isolation", async (t) =>
   assert.equal(crossTask.status, 404);
 
   // Cross-client isolation
-  const otherClient = await req(baseUrl, "/api/auth/register", {
-    method: "POST",
-    body: { name: "Other Client", email: "other-client@example.com", password: "Password123", role: "CLIENT" }
+  const otherClient = await registerAndVerify(baseUrl, mailbox, {
+    name: "Other Client", email: "other-client@example.com", password: "Password123", role: "CLIENT"
   });
   assert.equal(otherClient.status, 201);
   const clientProjects = await req(baseUrl, "/api/client/projects", { cookie: clientAuth.cookie });
@@ -480,7 +567,7 @@ test("Security: authorization boundaries and cross-user isolation", async (t) =>
 test("Production mode disables demo auth, skips demo seed, and sets Secure cookie", async (t) => {
   const prevEnv = process.env.NODE_ENV;
   process.env.NODE_ENV = "production";
-  const { server, db, baseUrl } = await startTestServer();
+  const { server, db, baseUrl, mailbox } = await startTestServer();
   t.after(() => {
     process.env.NODE_ENV = prevEnv;
     server.close();
@@ -498,13 +585,17 @@ test("Production mode disables demo auth, skips demo seed, and sets Secure cooki
   assert.equal(demoRes.status, 403);
 
   // Registration sets Secure cookie in production
-  const reg = await fetch(`${baseUrl}/api/auth/register`, {
+  const reg = await req(baseUrl, "/api/auth/register", {
     method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ name: "Prod User", email: "prod@example.com", password: "Password123", role: "CLIENT" })
+    body: { name: "Prod User", email: "prod@example.com", password: "Password123", role: "CLIENT" }
   });
-  assert.equal(reg.status, 201);
-  const setCookie = reg.headers.get("set-cookie") || "";
+  assert.equal(reg.status, 202);
+  const verified = await req(baseUrl, "/api/auth/verify-email", {
+    method: "POST",
+    body: { email: "prod@example.com", code: mailbox["prod@example.com"] }
+  });
+  assert.equal(verified.status, 201);
+  const setCookie = verified.setCookie || "";
   assert.match(setCookie, /HttpOnly/i);
   assert.match(setCookie, /SameSite=Lax/i);
   assert.match(setCookie, /Secure/i);
@@ -515,7 +606,7 @@ test("RBAC: OWNER bootstrap, ADMIN boundaries, PM vs MENTOR separation, escalati
   process.env.OWNER_BOOTSTRAP_PASSWORD = "FounderSecurePass!2026";
   process.env.OWNER_BOOTSTRAP_NAME = "Studio Founder";
 
-  const { server, db, baseUrl } = await startTestServer();
+  const { server, db, baseUrl, mailbox } = await startTestServer();
   t.after(() => {
     delete process.env.OWNER_BOOTSTRAP_EMAIL;
     delete process.env.OWNER_BOOTSTRAP_PASSWORD;
@@ -632,9 +723,8 @@ test("RBAC: OWNER bootstrap, ADMIN boundaries, PM vs MENTOR separation, escalati
   })).status, 403);
 
   // 5. Role escalation via public registration is blocked
-  const escReg = await req(baseUrl, "/api/auth/register", {
-    method: "POST",
-    body: { name: "Escalator", email: "escalator@example.com", password: "Password123", role: "OWNER" }
+  const escReg = await registerAndVerify(baseUrl, mailbox, {
+    name: "Escalator", email: "escalator@example.com", password: "Password123", role: "OWNER"
   });
   assert.equal(escReg.status, 201);
   assert.equal(escReg.json.user.role, "STUDENT");

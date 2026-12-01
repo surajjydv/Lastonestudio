@@ -129,8 +129,10 @@ export function renderAuthForms(container, { defaultRole = "STUDENT", onAuthChan
         <form class="portal-form" id="portal-login-form">
           <div class="portal-field"><label for="login-email">Email</label><input id="login-email" name="email" type="email" required /></div>
           <div class="portal-field"><label for="login-pass">Password</label><input id="login-pass" name="password" type="password" required /></div>
+          <button type="button" class="btn-outline" id="forgot-password-btn">Forgot password?</button>
           <button class="btn-dark" type="submit">Sign in &rarr;</button>
         </form>
+        <button type="button" class="btn-outline" id="google-sign-in-btn" data-role="${esc(defaultRole)}">Continue with Google</button>
       </div>
       <div class="portal-card-dark">
         <h3>Create account</h3>
@@ -153,6 +155,28 @@ export function renderAuthForms(container, { defaultRole = "STUDENT", onAuthChan
           <button class="btn-acid" type="submit">Create account &rarr;</button>
         </form>
       </div>
+    </div>
+    <div class="portal-card" id="email-verification-panel" hidden>
+      <h3>Verify your email</h3>
+      <p class="muted-note">Enter the 6-digit code sent to your email address.</p>
+      <form class="portal-form" id="email-verification-form">
+        <div class="portal-field"><label for="verify-email">Email</label><input id="verify-email" name="email" type="email" readonly required /></div>
+        <div class="portal-field"><label for="verify-code">Verification code</label><input id="verify-code" name="code" inputmode="numeric" pattern="[0-9]{6}" maxlength="6" required /></div>
+        <button class="btn-dark" type="submit">Verify &amp; create account</button>
+      </form>
+    </div>
+    <div class="portal-card" id="password-reset-panel" hidden>
+      <h3>Reset password</h3>
+      <form class="portal-form" id="password-reset-request-form">
+        <div class="portal-field"><label for="reset-email">Account email</label><input id="reset-email" name="email" type="email" required /></div>
+        <button class="btn-dark" type="submit">Send reset code</button>
+      </form>
+      <form class="portal-form" id="password-reset-confirm-form" hidden>
+        <div class="portal-field"><label for="reset-code">Reset code</label><input id="reset-code" name="code" inputmode="numeric" pattern="[0-9]{6}" maxlength="6" required /></div>
+        <div class="portal-field"><label for="reset-password">New password (min 8)</label><input id="reset-password" name="password" type="password" minlength="8" required /></div>
+        <button class="btn-dark" type="submit">Update password</button>
+      </form>
+      <button type="button" class="btn-outline" id="back-to-auth-btn">Back to sign in</button>
     </div>
   `;
 
@@ -189,8 +213,90 @@ export function renderAuthForms(container, { defaultRole = "STUDENT", onAuthChan
           skills
         })
       });
+      container.querySelector("#verify-email").value = res.email;
+      container.querySelector(".auth-panel").hidden = true;
+      container.querySelector("#email-verification-panel").hidden = false;
+      showToast("Check your email for the verification code.");
+    } catch (err) {
+      showToast(err.message, true);
+    }
+  });
+
+  container.querySelector("#email-verification-form").addEventListener("submit", async (e) => {
+    e.preventDefault();
+    const fd = new FormData(e.currentTarget);
+    try {
+      const res = await api("/api/auth/verify-email", {
+        method: "POST",
+        body: JSON.stringify({ email: fd.get("email"), code: fd.get("code") })
+      });
       showToast(`Account created for ${res.user.name}.`);
       onAuthChange?.(res.user);
+    } catch (err) {
+      showToast(err.message, true);
+    }
+  });
+
+  container.querySelector("#forgot-password-btn").addEventListener("click", () => {
+    container.querySelector(".auth-panel").hidden = true;
+    container.querySelector("#password-reset-panel").hidden = false;
+  });
+
+  container.querySelector("#password-reset-request-form").addEventListener("submit", async (e) => {
+    e.preventDefault();
+    const email = String(new FormData(e.currentTarget).get("email") || "");
+    try {
+      await api("/api/auth/password-reset/request", {
+        method: "POST",
+        body: JSON.stringify({ email })
+      });
+      container.querySelector("#reset-email").readOnly = true;
+      container.querySelector("#password-reset-confirm-form").hidden = false;
+      showToast("If the account exists, a reset code has been emailed.");
+    } catch (err) {
+      showToast(err.message, true);
+    }
+  });
+
+  container.querySelector("#password-reset-confirm-form").addEventListener("submit", async (e) => {
+    e.preventDefault();
+    const fd = new FormData(e.currentTarget);
+    try {
+      await api("/api/auth/password-reset/confirm", {
+        method: "POST",
+        body: JSON.stringify({
+          email: container.querySelector("#reset-email").value,
+          code: fd.get("code"),
+          password: fd.get("password")
+        })
+      });
+      container.querySelector("#password-reset-panel").hidden = true;
+      container.querySelector(".auth-panel").hidden = false;
+      container.querySelector("#password-reset-request-form").reset();
+      container.querySelector("#password-reset-confirm-form").reset();
+      container.querySelector("#password-reset-confirm-form").hidden = true;
+      container.querySelector("#reset-email").readOnly = false;
+      showToast("Password updated. You can now sign in.");
+    } catch (err) {
+      showToast(err.message, true);
+    }
+  });
+
+  container.querySelector("#back-to-auth-btn").addEventListener("click", () => {
+    container.querySelector("#password-reset-panel").hidden = true;
+    container.querySelector(".auth-panel").hidden = false;
+    container.querySelector("#password-reset-request-form").reset();
+    container.querySelector("#password-reset-confirm-form").reset();
+    container.querySelector("#password-reset-confirm-form").hidden = true;
+    container.querySelector("#reset-email").readOnly = false;
+  });
+
+  container.querySelector("#google-sign-in-btn").addEventListener("click", async (e) => {
+    const role = e.currentTarget.dataset.role === "CLIENT" ? "CLIENT" : "STUDENT";
+    try {
+      const config = await api("/api/auth/me");
+      if (!config.googleEnabled) throw new Error("Google sign-in is not configured.");
+      window.location.assign(`/api/auth/google/start?role=${role}`);
     } catch (err) {
       showToast(err.message, true);
     }

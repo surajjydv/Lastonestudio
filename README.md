@@ -15,8 +15,8 @@ Digital platform for **LAST ONE STUDIO**, combining commercial media production 
 ## Architecture
 
 - **Frontend**: Vanilla HTML pages in `frontend/`, stylesheets in `frontend/css/`, and ES modules in `frontend/js/`. The server preserves the existing page and asset URLs, so the UI and navigation remain unchanged.
-- **Backend**: Zero-dependency Node.js HTTP server in `backend/server.js`, with database, authentication, permissions, and API routes in `backend/src/`.
-- **Persistence**: Local SQLite database (`data/lastone.db`) seeded on first startup with courses, internship tracks, sample projects, and demo accounts.
+- **Backend**: Node.js HTTP server in `backend/server.js`, with database, authentication, permissions, and API routes in `backend/src/`.
+- **Persistence**: Local SQLite database (`data/lastone.db`) by default, or Supabase Postgres when `SUPABASE_DB_URL` is configured. Both are seeded on first startup with catalog and demo data where enabled.
 
 ```text
 frontend/
@@ -54,6 +54,12 @@ If port `3000` is already in use, set another port before starting (PowerShell: 
 npm test
 ```
 
+### Supabase and custom authentication
+
+The backend connects to Supabase Postgres with `SUPABASE_DB_URL` from `.env.example`; use the Transaction Pooler connection string for Vercel. The Supabase publishable and secret API keys are not used by this direct PostgreSQL connection. Keep the database password and all other credentials in `.env` locally or in the deployment platform's environment settings—never in frontend code or Git.
+
+For local setup, copy `.env.example` to `.env` and replace the database URL with the complete connection string from Supabase Dashboard > Connect. The sample file contains placeholders only; `.env` is git-ignored. The backend applies `supabase/schema.sql` on startup. To preserve existing local records, before the first app start run `npm run migrate:supabase` once against an empty Supabase database; this copies SQLite data without deleting the local database. Custom signup verification and password-reset OTP require SMTP settings and an `APP_SECRET` with at least 32 characters. Google sign-in requires a Google OAuth client ID and secret, with an authorized callback URL matching `GOOGLE_REDIRECT_URI` (for example, `https://your-domain/api/auth/google/callback`).
+
 ## Usage
 
 - **Client Enquiries**: Submit a brief on `/start-project.html` or sign in at `/client-portal.html` (demo button available for quick preview).
@@ -62,13 +68,15 @@ npm test
 
 ## Deployment
 
-1. Provision a Node.js 22.5+ host with persistent disk storage for `data/lastone.db`.
+1. Provision a Node.js 22.5+ host. Use Supabase Postgres for persistent storage on serverless hosts.
 2. Configure environment variables:
    - `NODE_ENV=production` (disables demo auth/seeding and enables `Secure` cookies)
    - `OWNER_BOOTSTRAP_EMAIL` and `OWNER_BOOTSTRAP_PASSWORD` (min 12 chars in production; bootstraps the first `OWNER` account on startup if none exists)
    - `OWNER_BOOTSTRAP_NAME` (optional display name for the initial owner)
-   - `PORT=3000`, `HOST=0.0.0.0`
-   - `DB_PATH=/var/data/lastone.db` (optional override)
+   - `SUPABASE_DB_URL` (Supabase Transaction Pooler URL; required for persistent Vercel deployments)
+   - `APP_SECRET`, SMTP settings, and Google OAuth settings as needed for custom auth
+   - `APP_BASE_URL` and `GOOGLE_REDIRECT_URI` set to the production HTTPS domain
+   - `PORT=3000`, `HOST=0.0.0.0` for standalone Node hosting
    - `RATE_LIMIT_MAX=30` (optional per-IP limit per minute on auth and submission endpoints)
-3. Start the server with `npm start` behind an HTTPS reverse proxy (Nginx, Caddy, or platform TLS).
-4. Back up `data/lastone.db` regularly using SQLite's online backup (`sqlite3 data/lastone.db ".backup /backups/lastone-$(date +%F).db"`).
+3. Configure the Vercel project to serve static files from `frontend/`; set environment variables in the deployment settings, not in frontend files.
+4. Back up the Supabase database regularly.

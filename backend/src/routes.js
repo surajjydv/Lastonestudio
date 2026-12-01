@@ -1,9 +1,11 @@
+import crypto from "node:crypto";
 import {
   clearSessionCookieHeader,
   createSession,
   getAuthUser,
   hashPassword,
   invalidateRequestSession,
+  parseCookies,
   sessionCookieHeader,
   verifyPassword
 } from "./auth.js";
@@ -14,6 +16,7 @@ import {
   SERVICE_CATEGORIES,
   SERVICE_ITEMS
 } from "../../frontend/js/service-catalog.js";
+import { sendEmailOtp, verifyEmailOtp } from "./auth-services.js";
 
 const rateBuckets = new Map();
 const RATE_WINDOW_MS = 60_000;
@@ -22,6 +25,10 @@ function checkRateLimit(req, pathname) {
   const isSensitive =
     pathname === "/api/auth/login" ||
     pathname === "/api/auth/register" ||
+    pathname === "/api/auth/verify-email" ||
+    pathname === "/api/auth/password-reset/request" ||
+    pathname === "/api/auth/password-reset/confirm" ||
+    pathname === "/api/auth/google/start" ||
     pathname === "/api/enquiries" ||
     pathname === "/api/internships/apply";
   if (!isSensitive) return true;
@@ -100,6 +107,29 @@ function isValidHttpUrl(value) {
   }
 }
 
+function googleOAuthConfigured() {
+  return Boolean(
+    process.env.GOOGLE_CLIENT_ID &&
+    process.env.GOOGLE_CLIENT_SECRET &&
+    process.env.GOOGLE_REDIRECT_URI
+  );
+}
+
+function emailOtpConfigured() {
+  return Boolean(
+    process.env.SMTP_HOST &&
+    process.env.SMTP_USER &&
+    process.env.SMTP_PASSWORD &&
+    process.env.SMTP_FROM &&
+    process.env.APP_SECRET?.length >= 32
+  );
+}
+
+function oauthStateCookie(state, maxAge = 600) {
+  const secure = process.env.NODE_ENV === "production" ? "; Secure" : "";
+  return `los_oauth_state=${encodeURIComponent(state)}; Path=/api/auth/google; HttpOnly; SameSite=Lax; Max-Age=${maxAge}${secure}`;
+}
+
 function requireRole(user, allowedRoles, res) {
   if (!user) {
     json(res, 401, { error: "Authentication required." });
@@ -124,7 +154,7 @@ function requirePermission(user, permission, res) {
   return true;
 }
 
-export async function handleApiRequest(req, res, db, url) {
+export async function handleApiRequest(req, res, db, url, mailer) {
   const method = req.method || "GET";
   const pathname = url.pathname;
 
@@ -135,9 +165,9 @@ export async function handleApiRequest(req, res, db, url) {
     return json(res, 429, { error: "Too many requests. Please try again shortly." }, { "Retry-After": "60" });
   }
 
-  const user = getAuthUser(db, req);
-
   try {
+    const user = await getAuthUser(db, req);
+
     if (method === "GET" && pathname === "/api/health") {
       return json(res, 200, { ok: true, service: "lastone-studio-api" });
     }
@@ -146,7 +176,9 @@ export async function handleApiRequest(req, res, db, url) {
     if (method === "GET" && pathname === "/api/auth/me") {
       return json(res, 200, {
         user: user ? sanitizeUser(user) : null,
-        demoEnabled: process.env.NODE_ENV !== "production"
+        demoEnabled: process.env.NODE_ENV !== "production",
+        emailVerificationEnabled: emailOtpConfigured(),
+        googleEnabled: googleOAuthConfigured()
       });
     }
 
@@ -165,39 +197,263 @@ export async function handleApiRequest(req, res, db, url) {
       if (portfolioUrl && !isValidHttpUrl(portfolioUrl)) {
         return json(res, 400, { error: "Portfolio URL must start with http:// or https://." });
       }
-      const existing = db.prepare("SELECT id FROM users WHERE email = ?").get(email);
+      const existing = await db.prepare("SELECT id FROM users WHERE email = ?").get(email);
       if (existing) {
         return json(res, 409, { error: "An account with this email already exists." });
       }
 
-      const now = new Date().toISOString();
-      const result = db
-        .prepare(
-          `INSERT INTO users (name, email, password_hash, role, skills_json, availability_hours, portfolio_url, created_at)
-           VALUES (?, ?, ?, ?, ?, ?, ?, ?)`
-        )
-        .run(name, email, hashPassword(password), role, JSON.stringify(skills), role === "CLIENT" ? 0 : 20, portfolioUrl, now);
+      let result;
+      try {
+        result = await sendEmailOtp(db, mailer, {
+          email,
+          purpose: "register",
+          payload: {
+            name,
+            passwordHash: hashPassword(password),
+            role,
+            skills,
+            portfolioUrl
+          }
+        });
+      } catch (error) {
+        console.error("Registration verification email failed", error);
+        return json(res, 503, { error: "Email verification is temporarily unavailable." });
+      }
+      if (result.limited) {
+        return json(res, 429, { error: "Too many verification codes requested. Try again later." });
+      }
+      return json(res, 202, { verificationRequired: true, email });
+    }
 
-      const newUser = db
-        .prepare("SELECT id, name, email, role, skills_json, availability_hours, portfolio_url FROM users WHERE id = ?")
-        .get(result.lastInsertRowid);
-      invalidateRequestSession(db, req);
-      const session = createSession(db, newUser.id);
-      return json(res, 201, { user: formatUserRow(newUser), token: session.token }, {
-        "Set-Cookie": sessionCookieHeader(session.token)
+    if (method === "POST" && pathname === "/api/auth/verify-email") {
+      const body = await readJsonBody(req);
+      const email = String(body.email || "").trim().toLowerCase();
+      const code = String(body.code || "").trim();
+      if (!isValidEmail(email) || !/^\d{6}$/.test(code)) {
+        return json(res, 400, { error: "Enter a valid email and 6-digit verification code." });
+      }
+
+      const verified = await withTransaction(db, async () => {
+        const otp = await verifyEmailOtp(db, { email, purpose: "register", code });
+        if (!otp) return { invalid: true };
+        if (await db.prepare("SELECT id FROM users WHERE email = ?").get(email)) {
+          await db.prepare("UPDATE email_otps SET consumed_at = ? WHERE id = ?").run(new Date().toISOString(), otp.id);
+          return { conflict: true };
+        }
+
+        const payload = JSON.parse(otp.payload_json);
+        const now = new Date().toISOString();
+        await db.prepare("UPDATE email_otps SET consumed_at = ? WHERE id = ?").run(now, otp.id);
+        const inserted = await db.prepare(
+          `INSERT INTO users (name, email, password_hash, role, skills_json, availability_hours, portfolio_url, email_verified, created_at)
+           VALUES (?, ?, ?, ?, ?, ?, ?, TRUE, ?)`
+        ).run(
+          payload.name,
+          email,
+          payload.passwordHash,
+          payload.role,
+          JSON.stringify(payload.skills),
+          payload.role === "CLIENT" ? 0 : 20,
+          payload.portfolioUrl,
+          now
+        );
+        const newUser = await db.prepare(
+          "SELECT id, name, email, role, skills_json, availability_hours, portfolio_url FROM users WHERE id = ?"
+        ).get(inserted.lastInsertRowid);
+        await invalidateRequestSession(db, req);
+        const session = await createSession(db, newUser.id);
+        return { user: newUser, session };
       });
+
+      if (verified.invalid) return json(res, 400, { error: "Verification code is invalid or expired." });
+      if (verified.conflict) return json(res, 409, { error: "An account with this email already exists." });
+      return json(res, 201, { user: formatUserRow(verified.user), token: verified.session.token }, {
+        "Set-Cookie": sessionCookieHeader(verified.session.token)
+      });
+    }
+
+    if (method === "POST" && pathname === "/api/auth/password-reset/request") {
+      const body = await readJsonBody(req);
+      const email = String(body.email || "").trim().toLowerCase();
+      if (!isValidEmail(email)) return json(res, 400, { error: "Enter a valid email address." });
+
+      const account = await db.prepare("SELECT id FROM users WHERE email = ?").get(email);
+      if (!account) return json(res, 200, { ok: true });
+      let result;
+      try {
+        result = await sendEmailOtp(db, mailer, { email, purpose: "password_reset" });
+      } catch (error) {
+        console.error("Password reset email failed", error);
+        return json(res, 503, { error: "Password reset email is temporarily unavailable." });
+      }
+      if (result.limited) {
+        return json(res, 429, { error: "Too many reset codes requested. Try again later." });
+      }
+      return json(res, 200, { ok: true });
+    }
+
+    if (method === "POST" && pathname === "/api/auth/password-reset/confirm") {
+      const body = await readJsonBody(req);
+      const email = String(body.email || "").trim().toLowerCase();
+      const code = String(body.code || "").trim();
+      const password = String(body.password || "");
+      if (!isValidEmail(email) || !/^\d{6}$/.test(code) || password.length < 8 || password.length > 200) {
+        return json(res, 400, { error: "Enter a valid email, 6-digit code, and password (8–200 characters)." });
+      }
+
+      const reset = await withTransaction(db, async () => {
+        const otp = await verifyEmailOtp(db, { email, purpose: "password_reset", code });
+        if (!otp) return false;
+        const now = new Date().toISOString();
+        await db.prepare("UPDATE users SET password_hash = ? WHERE email = ?").run(hashPassword(password), email);
+        await db.prepare("DELETE FROM sessions WHERE user_id = (SELECT id FROM users WHERE email = ?)").run(email);
+        await db.prepare("UPDATE email_otps SET consumed_at = ? WHERE id = ?").run(now, otp.id);
+        return true;
+      });
+      if (!reset) return json(res, 400, { error: "Reset code is invalid or expired." });
+      return json(res, 200, { ok: true });
+    }
+
+    if (method === "GET" && pathname === "/api/auth/google/start") {
+      if (!googleOAuthConfigured()) {
+        return json(res, 503, { error: "Google sign-in is not configured." });
+      }
+      const requestedRole = String(url.searchParams.get("role") || "STUDENT").toUpperCase();
+      const role = requestedRole === "CLIENT" ? "CLIENT" : "STUDENT";
+      const state = crypto.randomBytes(32).toString("base64url");
+      const now = new Date();
+      await db.prepare("DELETE FROM google_oauth_states WHERE expires_at < ?").run(now.toISOString());
+      await db.prepare(
+        "INSERT INTO google_oauth_states (state_hash, role, expires_at, created_at) VALUES (?, ?, ?, ?)"
+      ).run(
+        crypto.createHash("sha256").update(state).digest("hex"),
+        role,
+        new Date(now.getTime() + 10 * 60 * 1000).toISOString(),
+        now.toISOString()
+      );
+      const googleUrl = new URL("https://accounts.google.com/o/oauth2/v2/auth");
+      googleUrl.search = new URLSearchParams({
+        client_id: process.env.GOOGLE_CLIENT_ID,
+        redirect_uri: process.env.GOOGLE_REDIRECT_URI,
+        response_type: "code",
+        scope: "openid email profile",
+        state
+      }).toString();
+      res.writeHead(302, {
+        Location: googleUrl.toString(),
+        "Cache-Control": "no-store",
+        "Set-Cookie": oauthStateCookie(state)
+      });
+      return res.end();
+    }
+
+    if (method === "GET" && pathname === "/api/auth/google/callback") {
+      if (!googleOAuthConfigured()) {
+        return json(res, 503, { error: "Google sign-in is not configured." });
+      }
+      const state = String(url.searchParams.get("state") || "");
+      const code = String(url.searchParams.get("code") || "");
+      const stateCookie = parseCookies(req.headers.cookie)["los_oauth_state"];
+      const clearStateCookie = oauthStateCookie("", 0);
+      if (!state || !code || !stateCookie || state !== stateCookie) {
+        return json(res, 400, { error: "Google sign-in state is invalid or expired." }, { "Set-Cookie": clearStateCookie });
+      }
+
+      const stateHash = crypto.createHash("sha256").update(state).digest("hex");
+      const oauthState = await db.prepare(
+        "DELETE FROM google_oauth_states WHERE state_hash = ? AND expires_at > ? RETURNING role"
+      ).get(stateHash, new Date().toISOString());
+      if (!oauthState) {
+        return json(res, 400, { error: "Google sign-in state is invalid or expired." }, { "Set-Cookie": clearStateCookie });
+      }
+
+      let profile;
+      try {
+        const tokenResponse = await fetch("https://oauth2.googleapis.com/token", {
+          method: "POST",
+          headers: { "Content-Type": "application/x-www-form-urlencoded" },
+          body: new URLSearchParams({
+            code,
+            client_id: process.env.GOOGLE_CLIENT_ID,
+            client_secret: process.env.GOOGLE_CLIENT_SECRET,
+            redirect_uri: process.env.GOOGLE_REDIRECT_URI,
+            grant_type: "authorization_code"
+          })
+        });
+        if (!tokenResponse.ok) {
+          return json(res, 401, { error: "Google sign-in could not be completed." }, { "Set-Cookie": clearStateCookie });
+        }
+        const tokenPayload = await tokenResponse.json();
+        const profileResponse = await fetch("https://openidconnect.googleapis.com/v1/userinfo", {
+          headers: { Authorization: `Bearer ${tokenPayload.access_token}` }
+        });
+        if (!profileResponse.ok) {
+          return json(res, 401, { error: "Google account details could not be verified." }, { "Set-Cookie": clearStateCookie });
+        }
+        profile = await profileResponse.json();
+      } catch (error) {
+        console.error("Google OAuth request failed", error);
+        return json(res, 502, { error: "Google sign-in is temporarily unavailable." }, { "Set-Cookie": clearStateCookie });
+      }
+
+      const email = String(profile.email || "").trim().toLowerCase();
+      const googleSub = String(profile.sub || "");
+      if (!profile.email_verified || !isValidEmail(email) || !googleSub) {
+        return json(res, 403, { error: "A verified Google email is required." }, { "Set-Cookie": clearStateCookie });
+      }
+
+      const result = await withTransaction(db, async () => {
+        const googleAccount = await db.prepare("SELECT * FROM users WHERE google_sub = ?").get(googleSub);
+        const emailAccount = await db.prepare("SELECT * FROM users WHERE email = ?").get(email);
+        if (googleAccount && emailAccount && googleAccount.id !== emailAccount.id) return { conflict: true };
+        let account = googleAccount || emailAccount;
+        if (account && !["CLIENT", "STUDENT"].includes(account.role)) return { forbidden: true };
+        if (account?.google_sub && account.google_sub !== googleSub) return { conflict: true };
+
+        if (account) {
+          await db.prepare("UPDATE users SET google_sub = ?, email_verified = TRUE WHERE id = ?").run(googleSub, account.id);
+        } else {
+          const now = new Date().toISOString();
+          const inserted = await db.prepare(
+            `INSERT INTO users (name, email, password_hash, role, skills_json, availability_hours, portfolio_url, email_verified, google_sub, created_at)
+             VALUES (?, ?, ?, ?, '[]', ?, '', TRUE, ?, ?)`
+          ).run(
+            String(profile.name || email.split("@")[0]).slice(0, 120),
+            email,
+            hashPassword(crypto.randomBytes(32).toString("hex")),
+            oauthState.role,
+            oauthState.role === "CLIENT" ? 0 : 20,
+            googleSub,
+            now
+          );
+          account = await db.prepare("SELECT * FROM users WHERE id = ?").get(inserted.lastInsertRowid);
+        }
+        const session = await createSession(db, account.id);
+        return { account, session };
+      });
+
+      if (result.forbidden) return json(res, 403, { error: "Use your studio account sign-in method." }, { "Set-Cookie": clearStateCookie });
+      if (result.conflict) return json(res, 409, { error: "This email is already linked to another Google account." }, { "Set-Cookie": clearStateCookie });
+      const redirectPath = result.account.role === "CLIENT" ? "/client-portal.html" : "/student-portal.html";
+      const baseUrl = process.env.APP_BASE_URL || new URL(process.env.GOOGLE_REDIRECT_URI).origin;
+      res.writeHead(302, {
+        Location: new URL(redirectPath, baseUrl).toString(),
+        "Cache-Control": "no-store",
+        "Set-Cookie": [sessionCookieHeader(result.session.token), clearStateCookie]
+      });
+      return res.end();
     }
 
     if (method === "POST" && pathname === "/api/auth/login") {
       const body = await readJsonBody(req);
       const email = String(body.email || "").trim().toLowerCase();
       const password = String(body.password || "");
-      const row = db.prepare("SELECT * FROM users WHERE email = ?").get(email);
+      const row = await db.prepare("SELECT * FROM users WHERE email = ?").get(email);
       if (!row || !verifyPassword(password, row.password_hash)) {
         return json(res, 401, { error: "Invalid email or password." });
       }
-      invalidateRequestSession(db, req);
-      const session = createSession(db, row.id);
+      await invalidateRequestSession(db, req);
+      const session = await createSession(db, row.id);
       return json(res, 200, { user: formatUserRow(row), token: session.token }, {
         "Set-Cookie": sessionCookieHeader(session.token)
       });
@@ -221,12 +477,12 @@ export async function handleApiRequest(req, res, db, url) {
       if (!email) {
         return json(res, 400, { error: "Unknown demo role." });
       }
-      const row = db.prepare("SELECT * FROM users WHERE email = ?").get(email);
+      const row = await db.prepare("SELECT * FROM users WHERE email = ?").get(email);
       if (!row) {
         return json(res, 404, { error: "Demo account not seeded." });
       }
-      invalidateRequestSession(db, req);
-      const session = createSession(db, row.id);
+      await invalidateRequestSession(db, req);
+      const session = await createSession(db, row.id);
       return json(res, 200, { user: formatUserRow(row), token: session.token }, {
         "Set-Cookie": sessionCookieHeader(session.token)
       });
@@ -234,7 +490,7 @@ export async function handleApiRequest(req, res, db, url) {
 
     if (method === "POST" && pathname === "/api/auth/logout") {
       if (user?.token) {
-        db.prepare("DELETE FROM sessions WHERE token = ?").run(user.token);
+        await db.prepare("DELETE FROM sessions WHERE token = ?").run(user.token);
       }
       return json(res, 200, { ok: true }, { "Set-Cookie": clearSessionCookieHeader() });
     }
@@ -249,7 +505,7 @@ export async function handleApiRequest(req, res, db, url) {
     }
 
     if (method === "GET" && pathname === "/api/courses") {
-      const rows = db.prepare("SELECT * FROM courses ORDER BY id ASC").all();
+      const rows = await db.prepare("SELECT * FROM courses ORDER BY id ASC").all();
       return json(res, 200, {
         courses: rows.map((c) => ({
           id: c.id,
@@ -265,7 +521,7 @@ export async function handleApiRequest(req, res, db, url) {
     }
 
     if (method === "GET" && pathname === "/api/internships") {
-      const rows = db.prepare("SELECT * FROM internship_tracks ORDER BY id ASC").all();
+      const rows = await db.prepare("SELECT * FROM internship_tracks ORDER BY id ASC").all();
       return json(res, 200, {
         tracks: rows.map((t) => ({
           id: t.id,
@@ -298,12 +554,12 @@ export async function handleApiRequest(req, res, db, url) {
         return json(res, 400, { error: "All reference links must use http:// or https://." });
       }
 
-      const matchedClient = user?.role === "CLIENT" ? user.id : db.prepare("SELECT id FROM users WHERE email = ? AND role = 'CLIENT'").get(email)?.id || null;
-      const count = db.prepare("SELECT COUNT(*) AS count FROM enquiries").get().count + 1;
+      const matchedClient = user?.role === "CLIENT" ? user.id : (await db.prepare("SELECT id FROM users WHERE email = ? AND role = 'CLIENT'").get(email))?.id || null;
+      const count = (await db.prepare("SELECT COUNT(*) AS count FROM enquiries").get()).count + 1;
       const refCode = `ENQ-${new Date().getFullYear()}-${String(count).padStart(3, "0")}`;
       const now = new Date().toISOString();
 
-      const result = db
+      const result = await db
         .prepare(
           `INSERT INTO enquiries (ref_code, client_user_id, full_name, email, phone, company, project_type, services_json, selected_package, description, budget, timeline, references_json, status, created_at)
            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'ENQUIRY', ?)`
@@ -342,8 +598,8 @@ export async function handleApiRequest(req, res, db, url) {
       }
       const rows =
         hasPermission(user, "enquiries.read")
-          ? db.prepare("SELECT * FROM enquiries ORDER BY id DESC").all()
-          : db
+          ? await db.prepare("SELECT * FROM enquiries ORDER BY id DESC").all()
+          : await db
               .prepare("SELECT * FROM enquiries WHERE client_user_id = ? OR (client_user_id IS NULL AND email = ?) ORDER BY id DESC")
               .all(user.id, user.email);
 
@@ -356,16 +612,16 @@ export async function handleApiRequest(req, res, db, url) {
     if (method === "POST" && approveMatch) {
       if (!requireRole(user, ["CLIENT"], res)) return;
       const id = Number(approveMatch[1]);
-      const enq = db.prepare("SELECT * FROM enquiries WHERE id = ?").get(id);
+      const enq = await db.prepare("SELECT * FROM enquiries WHERE id = ?").get(id);
       if (!enq || (enq.client_user_id !== user.id && !(enq.client_user_id === null && enq.email === user.email))) {
         return json(res, 404, { error: "Enquiry not found." });
       }
       if (enq.status !== "QUOTED") {
         return json(res, 400, { error: "Only quoted enquiries can be approved." });
       }
-      withTransaction(db, () => {
-        db.prepare("UPDATE enquiries SET status = 'APPROVED', client_user_id = ? WHERE id = ?").run(user.id, id);
-        recordAuditEvent(db, {
+      await withTransaction(db, async () => {
+        await db.prepare("UPDATE enquiries SET status = 'APPROVED', client_user_id = ? WHERE id = ?").run(user.id, id);
+        await recordAuditEvent(db, {
           actorUserId: user.id,
           actorRole: user.role,
           action: "ENQUIRY_APPROVED",
@@ -379,7 +635,7 @@ export async function handleApiRequest(req, res, db, url) {
 
     if (method === "GET" && pathname === "/api/client/projects") {
       if (!requireRole(user, ["CLIENT"], res)) return;
-      const projects = db
+      const projects = await db
         .prepare("SELECT id, code, title, workflow_stage, brief, client_feedback, created_at FROM projects WHERE client_user_id = ? ORDER BY id DESC")
         .all(user.id);
 
@@ -391,7 +647,7 @@ export async function handleApiRequest(req, res, db, url) {
 
       // Client isolation: never return internal student names, intern assignees, or mentor revision notes.
       return json(res, 200, {
-        projects: projects.map((p) => ({
+        projects: await Promise.all(projects.map(async (p) => ({
           id: p.id,
           code: p.code,
           title: p.title,
@@ -399,13 +655,13 @@ export async function handleApiRequest(req, res, db, url) {
           brief: p.brief,
           clientFeedback: p.client_feedback,
           createdAt: p.created_at,
-          approvedDeliverables: getApprovedDeliverables.all(p.id).map((d) => ({
+          approvedDeliverables: (await getApprovedDeliverables.all(p.id)).map((d) => ({
             id: d.id,
             title: d.title,
             deliverableUrl: d.deliverable_url,
             approvedAt: d.updated_at
           }))
-        }))
+        })))
       });
     }
 
@@ -416,7 +672,7 @@ export async function handleApiRequest(req, res, db, url) {
       const body = await readJsonBody(req);
       const feedback = String(body.feedback || "").trim();
       const closeProject = Boolean(body.closeProject);
-      const project = db.prepare("SELECT * FROM projects WHERE id = ? AND client_user_id = ?").get(projectId, user.id);
+      const project = await db.prepare("SELECT * FROM projects WHERE id = ? AND client_user_id = ?").get(projectId, user.id);
       if (!project) {
         return json(res, 404, { error: "Project not found." });
       }
@@ -427,7 +683,7 @@ export async function handleApiRequest(req, res, db, url) {
         return json(res, 400, { error: "Project can only be closed after QA approval or client delivery." });
       }
       const nextStage = closeProject ? "CLOSED" : "CLIENT_FEEDBACK";
-      db.prepare("UPDATE projects SET client_feedback = ?, workflow_stage = ? WHERE id = ?").run(
+      await db.prepare("UPDATE projects SET client_feedback = ?, workflow_stage = ? WHERE id = ?").run(
         feedback,
         nextStage,
         projectId
@@ -440,15 +696,15 @@ export async function handleApiRequest(req, res, db, url) {
     if (method === "POST" && enrollMatch) {
       if (!requireRole(user, ["STUDENT", "INTERN"], res)) return;
       const courseId = Number(enrollMatch[1]);
-      const course = db.prepare("SELECT id FROM courses WHERE id = ?").get(courseId);
+      const course = await db.prepare("SELECT id FROM courses WHERE id = ?").get(courseId);
       if (!course) return json(res, 404, { error: "Course not found." });
 
-      const existing = db.prepare("SELECT id FROM enrollments WHERE user_id = ? AND course_id = ?").get(user.id, courseId);
+      const existing = await db.prepare("SELECT id FROM enrollments WHERE user_id = ? AND course_id = ?").get(user.id, courseId);
       if (existing) {
         return json(res, 200, { ok: true, enrollmentId: existing.id, alreadyEnrolled: true });
       }
       const now = new Date().toISOString();
-      const resInsert = db
+      const resInsert = await db
         .prepare(
           `INSERT INTO enrollments (user_id, course_id, completed_modules_json, updated_at)
            VALUES (?, ?, '[]', ?)`
@@ -461,7 +717,7 @@ export async function handleApiRequest(req, res, db, url) {
     if (method === "PATCH" && progressMatch) {
       if (!requireRole(user, ["STUDENT", "INTERN"], res)) return;
       const enrollmentId = Number(progressMatch[1]);
-      const row = db.prepare("SELECT * FROM enrollments WHERE id = ? AND user_id = ?").get(enrollmentId, user.id);
+      const row = await db.prepare("SELECT * FROM enrollments WHERE id = ? AND user_id = ?").get(enrollmentId, user.id);
       if (!row) return json(res, 404, { error: "Enrollment not found." });
 
       const body = await readJsonBody(req);
@@ -475,7 +731,7 @@ export async function handleApiRequest(req, res, db, url) {
         return json(res, 400, { error: "Assignment URL must start with http:// or https://." });
       }
       const now = new Date().toISOString();
-      db.prepare(
+      await db.prepare(
         `UPDATE enrollments
          SET completed_modules_json = ?, assignment_url = ?, assignment_notes = ?, updated_at = ?
          WHERE id = ?`
@@ -493,7 +749,7 @@ export async function handleApiRequest(req, res, db, url) {
       const portfolioUrl = String(body.portfolioUrl || "").trim();
       const assessmentResponse = String(body.assessmentResponse || "").trim();
 
-      const track = db.prepare("SELECT id, title FROM internship_tracks WHERE id = ?").get(trackId);
+      const track = await db.prepare("SELECT id, title FROM internship_tracks WHERE id = ?").get(trackId);
       if (!track) return json(res, 404, { error: "Internship track not found." });
       if (!applicantName || applicantName.length > 120 || !isValidEmail(applicantEmail) || !isValidHttpUrl(portfolioUrl) || assessmentResponse.length < 15 || assessmentResponse.length > 4000) {
         return json(res, 400, {
@@ -502,7 +758,7 @@ export async function handleApiRequest(req, res, db, url) {
       }
 
       const now = new Date().toISOString();
-      const insert = db
+      const insert = await db
         .prepare(
           `INSERT INTO internship_applications (user_id, track_id, applicant_name, applicant_email, portfolio_url, assessment_response, status, created_at)
            VALUES (?, ?, ?, ?, ?, ?, 'SUBMITTED', ?)`
@@ -521,7 +777,7 @@ export async function handleApiRequest(req, res, db, url) {
 
     if (method === "GET" && pathname === "/api/student/dashboard") {
       if (!requireRole(user, ["STUDENT", "INTERN", "PROFESSIONAL"], res)) return;
-      const enrollments = db
+      const enrollments = (await db
         .prepare(
           `SELECT e.*, c.title AS course_title, c.category, c.format, c.duration_weeks, c.modules_json, c.assignment_prompt
            FROM enrollments e
@@ -529,7 +785,7 @@ export async function handleApiRequest(req, res, db, url) {
            WHERE e.user_id = ?
            ORDER BY e.updated_at DESC`
         )
-        .all(user.id)
+        .all(user.id))
         .map((e) => ({
           id: e.id,
           courseId: e.course_id,
@@ -548,7 +804,7 @@ export async function handleApiRequest(req, res, db, url) {
           updatedAt: e.updated_at
         }));
 
-      const applications = db
+      const applications = (await db
         .prepare(
           `SELECT a.*, t.title AS track_title, t.division
            FROM internship_applications a
@@ -556,7 +812,7 @@ export async function handleApiRequest(req, res, db, url) {
            WHERE a.user_id = ? OR (a.user_id IS NULL AND a.applicant_email = ?)
            ORDER BY a.id DESC`
         )
-        .all(user.id, user.email)
+        .all(user.id, user.email))
         .map((a) => ({
           id: a.id,
           trackId: a.track_id,
@@ -569,7 +825,7 @@ export async function handleApiRequest(req, res, db, url) {
           createdAt: a.created_at
         }));
 
-      const tasks = db
+      const tasks = (await db
         .prepare(
           `SELECT t.*, p.code AS project_code, p.title AS project_title, p.category AS project_category, p.workflow_stage
            FROM tasks t
@@ -577,7 +833,7 @@ export async function handleApiRequest(req, res, db, url) {
            WHERE t.assignee_id = ?
            ORDER BY t.updated_at DESC`
         )
-        .all(user.id)
+        .all(user.id))
         .filter((t) => user.role === "PROFESSIONAL" || t.project_category !== "PROFESSIONAL")
         .map(formatTask);
 
@@ -593,7 +849,7 @@ export async function handleApiRequest(req, res, db, url) {
     if (method === "POST" && submitTaskMatch) {
       if (!requireRole(user, ["STUDENT", "INTERN", "PROFESSIONAL"], res)) return;
       const taskId = Number(submitTaskMatch[1]);
-      const task = db.prepare("SELECT * FROM tasks WHERE id = ? AND assignee_id = ?").get(taskId, user.id);
+      const task = await db.prepare("SELECT * FROM tasks WHERE id = ? AND assignee_id = ?").get(taskId, user.id);
       if (!task) return json(res, 404, { error: "Assigned task not found." });
 
       const body = await readJsonBody(req);
@@ -603,19 +859,19 @@ export async function handleApiRequest(req, res, db, url) {
         return json(res, 400, { error: "Provide a valid http(s) deliverable URL." });
       }
       const now = new Date().toISOString();
-      withTransaction(db, () => {
-        db.prepare(
+      await withTransaction(db, async () => {
+        await db.prepare(
           `UPDATE tasks
            SET status = 'MENTOR_REVIEW', deliverable_url = ?, deliverable_notes = ?, updated_at = ?
            WHERE id = ?`
         ).run(deliverableUrl, deliverableNotes, now, taskId);
 
-        db.prepare(
+        await db.prepare(
           `UPDATE projects
            SET workflow_stage = 'MENTOR_REVIEW'
            WHERE id = ? AND workflow_stage IN ('ASSIGNED', 'IN_PROGRESS', 'REVISIONS', 'DELIVERABLE_SUBMITTED')`
         ).run(task.project_id);
-        recordAuditEvent(db, {
+        await recordAuditEvent(db, {
           actorUserId: user.id,
           actorRole: user.role,
           action: "DELIVERABLE_SUBMITTED",
@@ -635,15 +891,15 @@ export async function handleApiRequest(req, res, db, url) {
       const canReadAllProjects = hasPermission(user, "projects.read_all");
       const canScreenAcademy = hasPermission(user, "academy.evaluate") || hasPermission(user, "internships.screen");
 
-      const enquiries = canReadEnquiries ? db.prepare("SELECT * FROM enquiries ORDER BY id DESC").all().map(formatEnquiry) : [];
+      const enquiries = canReadEnquiries ? (await db.prepare("SELECT * FROM enquiries ORDER BY id DESC").all()).map(formatEnquiry) : [];
       const projectsQuery = canReadAllProjects
-        ? db.prepare(
+        ? await db.prepare(
             `SELECT p.*, m.name AS mentor_name
              FROM projects p
              LEFT JOIN users m ON m.id = p.mentor_id
              ORDER BY p.id DESC`
           ).all()
-        : db.prepare(
+        : await db.prepare(
             `SELECT p.*, m.name AS mentor_name
              FROM projects p
              LEFT JOIN users m ON m.id = p.mentor_id
@@ -667,14 +923,14 @@ export async function handleApiRequest(req, res, db, url) {
       }));
 
       const tasksQuery = canReadAllProjects
-        ? db.prepare(
+        ? await db.prepare(
             `SELECT t.*, p.code AS project_code, p.title AS project_title, p.category AS project_category, u.name AS assignee_name, u.role AS assignee_role
              FROM tasks t
              JOIN projects p ON p.id = t.project_id
              LEFT JOIN users u ON u.id = t.assignee_id
              ORDER BY t.id DESC`
           ).all()
-        : db.prepare(
+        : await db.prepare(
             `SELECT t.*, p.code AS project_code, p.title AS project_title, p.category AS project_category, u.name AS assignee_name, u.role AS assignee_role
              FROM tasks t
              JOIN projects p ON p.id = t.project_id
@@ -690,14 +946,14 @@ export async function handleApiRequest(req, res, db, url) {
       }));
 
       const applications = canScreenAcademy
-        ? db
+        ? (await db
             .prepare(
               `SELECT a.*, t.title AS track_title, t.division
                FROM internship_applications a
                JOIN internship_tracks t ON t.id = a.track_id
                ORDER BY a.id DESC`
             )
-            .all()
+            .all())
             .map((a) => ({
               id: a.id,
               userId: a.user_id,
@@ -716,7 +972,7 @@ export async function handleApiRequest(req, res, db, url) {
         : [];
 
       const enrollments = canScreenAcademy
-        ? db
+        ? await db
             .prepare(
               `SELECT e.id, e.user_id, u.name AS student_name, u.email AS student_email, c.title AS course_title,
                       e.assignment_url, e.assignment_notes, e.assessment_score, e.skill_rating, e.internship_eligible, e.updated_at
@@ -729,7 +985,7 @@ export async function handleApiRequest(req, res, db, url) {
         : [];
 
       const mentors = canReadAllProjects
-        ? db.prepare("SELECT id, name, email FROM users WHERE role = 'MENTOR' ORDER BY name ASC").all()
+        ? await db.prepare("SELECT id, name, email FROM users WHERE role = 'MENTOR' ORDER BY name ASC").all()
         : [];
 
       return json(res, 200, {
@@ -752,16 +1008,16 @@ export async function handleApiRequest(req, res, db, url) {
       const quoteAmount = String(body.quoteAmount || "").trim();
       const quoteNotes = String(body.quoteNotes || "").trim();
       const status = body.status === "EVALUATION" ? "EVALUATION" : "QUOTED";
-      const enq = db.prepare("SELECT id, ref_code FROM enquiries WHERE id = ?").get(id);
+      const enq = await db.prepare("SELECT id, ref_code FROM enquiries WHERE id = ?").get(id);
       if (!enq) return json(res, 404, { error: "Enquiry not found." });
-      withTransaction(db, () => {
-        db.prepare("UPDATE enquiries SET status = ?, quote_amount = ?, quote_notes = ? WHERE id = ?").run(
+      await withTransaction(db, async () => {
+        await db.prepare("UPDATE enquiries SET status = ?, quote_amount = ?, quote_notes = ? WHERE id = ?").run(
           status,
           quoteAmount,
           quoteNotes,
           id
         );
-        recordAuditEvent(db, {
+        await recordAuditEvent(db, {
           actorUserId: user.id,
           actorRole: user.role,
           action: "ENQUIRY_QUOTED",
@@ -780,29 +1036,29 @@ export async function handleApiRequest(req, res, db, url) {
       const body = await readJsonBody(req);
       const category = PROJECT_CATEGORIES.includes(body.category) ? body.category : "SUPERVISED_CLIENT";
       const mentorId = body.mentorId ? Number(body.mentorId) : null;
-      const enq = db.prepare("SELECT * FROM enquiries WHERE id = ?").get(enquiryId);
+      const enq = await db.prepare("SELECT * FROM enquiries WHERE id = ?").get(enquiryId);
       if (!enq) return json(res, 404, { error: "Enquiry not found." });
       if (mentorId) {
-        const mentor = db.prepare("SELECT id FROM users WHERE id = ? AND role = 'MENTOR'").get(mentorId);
+        const mentor = await db.prepare("SELECT id FROM users WHERE id = ? AND role = 'MENTOR'").get(mentorId);
         if (!mentor) return json(res, 400, { error: "Assigned mentorId must belong to a MENTOR user." });
       }
 
-      const count = db.prepare("SELECT COUNT(*) AS count FROM projects").get().count + 101;
+      const count = (await db.prepare("SELECT COUNT(*) AS count FROM projects").get()).count + 101;
       const prefix = category === "PRACTICE" ? "PRC" : category === "PROFESSIONAL" ? "PRO" : "COM";
       const code = `LOS-${prefix}-${count}`;
       const title = String(body.title || `${enq.company || enq.full_name} — ${enq.project_type}`).trim();
       const now = new Date().toISOString();
 
-      const insertProj = withTransaction(db, () => {
-        const resProj = db
+      const insertProj = await withTransaction(db, async () => {
+        const resProj = await db
           .prepare(
             `INSERT INTO projects (code, enquiry_id, client_user_id, mentor_id, title, category, workflow_stage, brief, created_at)
              VALUES (?, ?, ?, ?, ?, ?, 'PROJECT_CREATED', ?, ?)`
           )
           .run(code, enq.id, enq.client_user_id, mentorId, title, category, enq.description, now);
 
-        db.prepare("UPDATE enquiries SET status = 'CONVERTED' WHERE id = ?").run(enquiryId);
-        recordAuditEvent(db, {
+        await db.prepare("UPDATE enquiries SET status = 'CONVERTED' WHERE id = ?").run(enquiryId);
+        await recordAuditEvent(db, {
           actorUserId: user.id,
           actorRole: user.role,
           action: "ENQUIRY_CONVERTED",
@@ -828,7 +1084,7 @@ export async function handleApiRequest(req, res, db, url) {
     if (method === "POST" && createTaskMatch) {
       if (!requirePermission(user, "tasks.create", res)) return;
       const projectId = Number(createTaskMatch[1]);
-      const project = db.prepare("SELECT * FROM projects WHERE id = ?").get(projectId);
+      const project = await db.prepare("SELECT * FROM projects WHERE id = ?").get(projectId);
       if (!project) return json(res, 404, { error: "Project not found." });
 
       const body = await readJsonBody(req);
@@ -838,15 +1094,15 @@ export async function handleApiRequest(req, res, db, url) {
         return json(res, 400, { error: "Task title and required skill are required." });
       }
       const now = new Date().toISOString();
-      const resInsert = withTransaction(db, () => {
-        const ins = db
+      const resInsert = await withTransaction(db, async () => {
+        const ins = await db
           .prepare(
             `INSERT INTO tasks (project_id, title, required_skill, status, created_at, updated_at)
              VALUES (?, ?, ?, 'OPEN', ?, ?)`
           )
           .run(projectId, title, requiredSkill, now, now);
 
-        db.prepare("UPDATE projects SET workflow_stage = 'TASK_BREAKDOWN' WHERE id = ? AND workflow_stage = 'PROJECT_CREATED'").run(projectId);
+        await db.prepare("UPDATE projects SET workflow_stage = 'TASK_BREAKDOWN' WHERE id = ? AND workflow_stage = 'PROJECT_CREATED'").run(projectId);
         return ins;
       });
       return json(res, 201, { id: Number(resInsert.lastInsertRowid), title, requiredSkill, status: "OPEN" });
@@ -857,12 +1113,12 @@ export async function handleApiRequest(req, res, db, url) {
       const skillQuery = (url.searchParams.get("skill") || "").trim().toLowerCase();
       const category = url.searchParams.get("category") || "SUPERVISED_CLIENT";
 
-      const users = db
+      const users = await db
         .prepare("SELECT id, name, email, role, skills_json, availability_hours, portfolio_url FROM users WHERE role IN ('STUDENT','INTERN','PROFESSIONAL')")
         .all();
 
       const activeCounts = new Map();
-      for (const row of db
+      for (const row of await db
         .prepare("SELECT assignee_id, COUNT(*) AS cnt FROM tasks WHERE assignee_id IS NOT NULL AND status != 'QA_APPROVED' GROUP BY assignee_id")
         .all()) {
         activeCounts.set(row.assignee_id, row.cnt);
@@ -875,15 +1131,19 @@ export async function handleApiRequest(req, res, db, url) {
         "SELECT COALESCE(MAX(screening_score), 0) AS max_screen_score FROM internship_applications WHERE user_id = ?"
       );
 
-      const candidates = users
+      const candidates = await Promise.all(users
         .filter((u) => (category === "PROFESSIONAL" ? u.role === "PROFESSIONAL" : true))
-        .map((u) => {
+        .map(async (u) => {
           const skills = JSON.parse(u.skills_json || "[]");
           const skillMatch = skillQuery
             ? skills.some((s) => s.toLowerCase().includes(skillQuery))
             : true;
-          const courseScore = maxAssessmentStmt.get(u.id).max_course_score;
-          const screenScore = maxScreeningStmt.get(u.id).max_screen_score;
+          const [course, screening] = await Promise.all([
+            maxAssessmentStmt.get(u.id),
+            maxScreeningStmt.get(u.id)
+          ]);
+          const courseScore = course?.max_course_score || 0;
+          const screenScore = screening?.max_screen_score || 0;
           const assessmentScore = Math.max(courseScore, screenScore);
           const activeWorkload = activeCounts.get(u.id) || 0;
           const matchRank =
@@ -905,8 +1165,8 @@ export async function handleApiRequest(req, res, db, url) {
             portfolioUrl: u.portfolio_url,
             matchRank: Math.round(matchRank)
           };
-        })
-        .sort((a, b) => b.matchRank - a.matchRank);
+        }));
+      candidates.sort((a, b) => b.matchRank - a.matchRank);
 
       return json(res, 200, { candidates });
     }
@@ -918,7 +1178,7 @@ export async function handleApiRequest(req, res, db, url) {
       const body = await readJsonBody(req);
       const assigneeId = Number(body.assigneeId);
 
-      const task = db
+      const task = await db
         .prepare(
           `SELECT t.*, p.category AS project_category
            FROM tasks t
@@ -928,7 +1188,7 @@ export async function handleApiRequest(req, res, db, url) {
         .get(taskId);
       if (!task) return json(res, 404, { error: "Task not found." });
 
-      const assignee = db.prepare("SELECT id, name, role FROM users WHERE id = ?").get(assigneeId);
+      const assignee = await db.prepare("SELECT id, name, role FROM users WHERE id = ?").get(assigneeId);
       if (!assignee) return json(res, 404, { error: "Assignee user not found." });
 
       // Confidentiality guardrail: PROFESSIONAL projects cannot be assigned to STUDENT or INTERN.
@@ -939,16 +1199,16 @@ export async function handleApiRequest(req, res, db, url) {
       }
 
       const now = new Date().toISOString();
-      withTransaction(db, () => {
-        db.prepare("UPDATE tasks SET assignee_id = ?, status = 'ASSIGNED', updated_at = ? WHERE id = ?").run(
+      await withTransaction(db, async () => {
+        await db.prepare("UPDATE tasks SET assignee_id = ?, status = 'ASSIGNED', updated_at = ? WHERE id = ?").run(
           assigneeId,
           now,
           taskId
         );
-        db.prepare("UPDATE projects SET workflow_stage = 'ASSIGNED' WHERE id = ? AND workflow_stage IN ('PROJECT_CREATED','TASK_BREAKDOWN')").run(
+        await db.prepare("UPDATE projects SET workflow_stage = 'ASSIGNED' WHERE id = ? AND workflow_stage IN ('PROJECT_CREATED','TASK_BREAKDOWN')").run(
           task.project_id
         );
-        recordAuditEvent(db, {
+        await recordAuditEvent(db, {
           actorUserId: user.id,
           actorRole: user.role,
           action: "TASK_ASSIGNED",
@@ -968,7 +1228,7 @@ export async function handleApiRequest(req, res, db, url) {
       const decision = body.decision === "QA_APPROVED" ? "QA_APPROVED" : "REVISIONS";
       const mentorNotes = String(body.mentorNotes || "").trim();
 
-      const task = db
+      const task = await db
         .prepare(
           `SELECT t.*, p.mentor_id
            FROM tasks t
@@ -982,16 +1242,16 @@ export async function handleApiRequest(req, res, db, url) {
       }
 
       const now = new Date().toISOString();
-      withTransaction(db, () => {
-        db.prepare("UPDATE tasks SET status = ?, mentor_notes = ?, updated_at = ? WHERE id = ?").run(
+      await withTransaction(db, async () => {
+        await db.prepare("UPDATE tasks SET status = ?, mentor_notes = ?, updated_at = ? WHERE id = ?").run(
           decision,
           mentorNotes,
           now,
           taskId
         );
 
-        db.prepare("UPDATE projects SET workflow_stage = ? WHERE id = ?").run(decision, task.project_id);
-        recordAuditEvent(db, {
+        await db.prepare("UPDATE projects SET workflow_stage = ? WHERE id = ?").run(decision, task.project_id);
+        await recordAuditEvent(db, {
           actorUserId: user.id,
           actorRole: user.role,
           action: "DELIVERABLE_REVIEWED",
@@ -1012,12 +1272,12 @@ export async function handleApiRequest(req, res, db, url) {
       if (!WORKFLOW_STAGES.includes(stage)) {
         return json(res, 400, { error: "Invalid workflow stage." });
       }
-      const project = db.prepare("SELECT id, workflow_stage FROM projects WHERE id = ?").get(projectId);
+      const project = await db.prepare("SELECT id, workflow_stage FROM projects WHERE id = ?").get(projectId);
       if (!project) return json(res, 404, { error: "Project not found." });
 
-      withTransaction(db, () => {
-        db.prepare("UPDATE projects SET workflow_stage = ? WHERE id = ?").run(stage, projectId);
-        recordAuditEvent(db, {
+      await withTransaction(db, async () => {
+        await db.prepare("UPDATE projects SET workflow_stage = ? WHERE id = ?").run(stage, projectId);
+        await recordAuditEvent(db, {
           actorUserId: user.id,
           actorRole: user.role,
           action: "PROJECT_STAGE_CHANGED",
@@ -1035,15 +1295,15 @@ export async function handleApiRequest(req, res, db, url) {
       const projectId = Number(assignMentorMatch[1]);
       const body = await readJsonBody(req);
       const mentorId = body.mentorId ? Number(body.mentorId) : null;
-      const project = db.prepare("SELECT id FROM projects WHERE id = ?").get(projectId);
+      const project = await db.prepare("SELECT id FROM projects WHERE id = ?").get(projectId);
       if (!project) return json(res, 404, { error: "Project not found." });
       if (mentorId) {
-        const mentor = db.prepare("SELECT id FROM users WHERE id = ? AND role = 'MENTOR'").get(mentorId);
+        const mentor = await db.prepare("SELECT id FROM users WHERE id = ? AND role = 'MENTOR'").get(mentorId);
         if (!mentor) return json(res, 400, { error: "Target user must have role MENTOR." });
       }
-      withTransaction(db, () => {
-        db.prepare("UPDATE projects SET mentor_id = ? WHERE id = ?").run(mentorId, projectId);
-        recordAuditEvent(db, {
+      await withTransaction(db, async () => {
+        await db.prepare("UPDATE projects SET mentor_id = ? WHERE id = ?").run(mentorId, projectId);
+        await recordAuditEvent(db, {
           actorUserId: user.id,
           actorRole: user.role,
           action: "PROJECT_MENTOR_ASSIGNED",
@@ -1064,15 +1324,15 @@ export async function handleApiRequest(req, res, db, url) {
       const skillRating = String(body.skillRating || (score >= 75 ? "PRACTICAL_READY" : "NEEDS_PRACTICE"));
       const internshipEligible = body.internshipEligible ? 1 : 0;
 
-      const enr = db.prepare("SELECT id FROM enrollments WHERE id = ?").get(enrollmentId);
+      const enr = await db.prepare("SELECT id FROM enrollments WHERE id = ?").get(enrollmentId);
       if (!enr) return json(res, 404, { error: "Enrollment not found." });
-      withTransaction(db, () => {
-        db.prepare(
+      await withTransaction(db, async () => {
+        await db.prepare(
           `UPDATE enrollments
            SET assessment_score = ?, skill_rating = ?, internship_eligible = ?, updated_at = ?
            WHERE id = ?`
         ).run(score, skillRating, internshipEligible, new Date().toISOString(), enrollmentId);
-        recordAuditEvent(db, {
+        await recordAuditEvent(db, {
           actorUserId: user.id,
           actorRole: user.role,
           action: "ENROLLMENT_EVALUATED",
@@ -1095,18 +1355,18 @@ export async function handleApiRequest(req, res, db, url) {
       const screeningScore = body.screeningScore !== undefined ? Number(body.screeningScore) : null;
       const mentorNotes = String(body.mentorNotes || "").trim();
 
-      const app = db.prepare("SELECT * FROM internship_applications WHERE id = ?").get(appId);
+      const app = await db.prepare("SELECT * FROM internship_applications WHERE id = ?").get(appId);
       if (!app) return json(res, 404, { error: "Application not found." });
 
-      withTransaction(db, () => {
-        db.prepare(
+      await withTransaction(db, async () => {
+        await db.prepare(
           "UPDATE internship_applications SET status = ?, screening_score = COALESCE(?, screening_score), mentor_notes = ? WHERE id = ?"
         ).run(status, screeningScore, mentorNotes, appId);
 
         if (status === "ONBOARDED" && app.user_id) {
-          db.prepare("UPDATE users SET role = 'INTERN' WHERE id = ? AND role = 'STUDENT'").run(app.user_id);
+          await db.prepare("UPDATE users SET role = 'INTERN' WHERE id = ? AND role = 'STUDENT'").run(app.user_id);
         }
-        recordAuditEvent(db, {
+        await recordAuditEvent(db, {
           actorUserId: user.id,
           actorRole: user.role,
           action: "INTERNSHIP_SCREENED",
@@ -1121,7 +1381,7 @@ export async function handleApiRequest(req, res, db, url) {
     // --- OWNER & ADMIN MANAGEMENT ---
     if (method === "GET" && pathname === "/api/admin/users") {
       if (!requirePermission(user, "users.read", res)) return;
-      const rows = db
+      const rows = await db
         .prepare("SELECT id, name, email, role, skills_json, availability_hours, portfolio_url, created_at FROM users ORDER BY id ASC")
         .all();
       return json(res, 200, {
@@ -1146,19 +1406,19 @@ export async function handleApiRequest(req, res, db, url) {
       if (!roleCheck.ok) {
         return json(res, 403, { error: roleCheck.reason });
       }
-      if (db.prepare("SELECT id FROM users WHERE email = ?").get(email)) {
+      if (await db.prepare("SELECT id FROM users WHERE email = ?").get(email)) {
         return json(res, 409, { error: "An account with this email already exists." });
       }
 
       const now = new Date().toISOString();
-      const newUser = withTransaction(db, () => {
-        const resInsert = db
+      const newUser = await withTransaction(db, async () => {
+        const resInsert = await db
           .prepare(
             `INSERT INTO users (name, email, password_hash, role, skills_json, availability_hours, portfolio_url, created_at)
              VALUES (?, ?, ?, ?, ?, ?, '', ?)`
           )
           .run(name, email, hashPassword(password), targetRole, JSON.stringify(skills), targetRole === "CLIENT" ? 0 : 25, now);
-        recordAuditEvent(db, {
+        await recordAuditEvent(db, {
           actorUserId: user.id,
           actorRole: user.role,
           action: "USER_CREATED_BY_STAFF",
@@ -1166,7 +1426,7 @@ export async function handleApiRequest(req, res, db, url) {
           targetId: resInsert.lastInsertRowid,
           details: { email, role: targetRole }
         });
-        return db
+        return await db
           .prepare("SELECT id, name, email, role, skills_json, availability_hours, portfolio_url FROM users WHERE id = ?")
           .get(resInsert.lastInsertRowid);
       });
@@ -1179,7 +1439,7 @@ export async function handleApiRequest(req, res, db, url) {
       const targetId = Number(roleUpdateMatch[1]);
       const body = await readJsonBody(req);
       const nextRole = String(body.role || "").toUpperCase();
-      const target = db.prepare("SELECT id, email, role FROM users WHERE id = ?").get(targetId);
+      const target = await db.prepare("SELECT id, email, role FROM users WHERE id = ?").get(targetId);
       if (!target) return json(res, 404, { error: "User not found." });
 
       const check = canAssignRole(user.role, target.role, nextRole);
@@ -1187,9 +1447,9 @@ export async function handleApiRequest(req, res, db, url) {
         return json(res, 403, { error: check.reason });
       }
 
-      withTransaction(db, () => {
-        db.prepare("UPDATE users SET role = ? WHERE id = ?").run(nextRole, targetId);
-        recordAuditEvent(db, {
+      await withTransaction(db, async () => {
+        await db.prepare("UPDATE users SET role = ? WHERE id = ?").run(nextRole, targetId);
+        await recordAuditEvent(db, {
           actorUserId: user.id,
           actorRole: user.role,
           action: "USER_ROLE_CHANGED",
@@ -1203,7 +1463,7 @@ export async function handleApiRequest(req, res, db, url) {
 
     if (method === "GET" && pathname === "/api/admin/audit") {
       if (!requirePermission(user, "audit.read", res)) return;
-      const events = db
+      const events = (await db
         .prepare(
           `SELECT a.*, u.name AS actor_name, u.email AS actor_email
            FROM audit_events a
@@ -1211,7 +1471,7 @@ export async function handleApiRequest(req, res, db, url) {
            ORDER BY a.id DESC
            LIMIT 100`
         )
-        .all()
+        .all())
         .map((e) => ({
           id: e.id,
           actorUserId: e.actor_user_id,
@@ -1230,10 +1490,10 @@ export async function handleApiRequest(req, res, db, url) {
     if (method === "GET" && pathname === "/api/admin/analytics") {
       if (!requirePermission(user, "analytics.operational", res)) return;
       const includeFinancial = hasPermission(user, "analytics.financial");
-      const usersByRole = db.prepare("SELECT role, COUNT(*) AS count FROM users GROUP BY role").all();
-      const projectsByCategory = db.prepare("SELECT category, COUNT(*) AS count FROM projects GROUP BY category").all();
-      const tasksByStatus = db.prepare("SELECT status, COUNT(*) AS count FROM tasks GROUP BY status").all();
-      const enquiriesByStatus = db.prepare("SELECT status, COUNT(*) AS count FROM enquiries GROUP BY status").all();
+      const usersByRole = await db.prepare("SELECT role, COUNT(*) AS count FROM users GROUP BY role").all();
+      const projectsByCategory = await db.prepare("SELECT category, COUNT(*) AS count FROM projects GROUP BY category").all();
+      const tasksByStatus = await db.prepare("SELECT status, COUNT(*) AS count FROM tasks GROUP BY status").all();
+      const enquiriesByStatus = await db.prepare("SELECT status, COUNT(*) AS count FROM enquiries GROUP BY status").all();
 
       const payload = {
         usersByRole,
@@ -1242,7 +1502,7 @@ export async function handleApiRequest(req, res, db, url) {
         enquiriesByStatus
       };
       if (includeFinancial) {
-        payload.quotedEnquiries = db
+        payload.quotedEnquiries = await db
           .prepare("SELECT id, ref_code, company, quote_amount, status FROM enquiries WHERE quote_amount != '' ORDER BY id DESC")
           .all();
       }
@@ -1251,7 +1511,7 @@ export async function handleApiRequest(req, res, db, url) {
 
     if (method === "GET" && pathname === "/api/admin/settings") {
       if (!requirePermission(user, "settings.read", res)) return;
-      const rows = db.prepare("SELECT key, value, updated_at FROM platform_settings ORDER BY key ASC").all();
+      const rows = await db.prepare("SELECT key, value, updated_at FROM platform_settings ORDER BY key ASC").all();
       return json(res, 200, { settings: rows });
     }
 
@@ -1264,13 +1524,13 @@ export async function handleApiRequest(req, res, db, url) {
         return json(res, 400, { error: "Valid setting key and value are required." });
       }
       const now = new Date().toISOString();
-      withTransaction(db, () => {
-        db.prepare(
+      await withTransaction(db, async () => {
+        await db.prepare(
           `INSERT INTO platform_settings (key, value, updated_at)
            VALUES (?, ?, ?)
            ON CONFLICT(key) DO UPDATE SET value = excluded.value, updated_at = excluded.updated_at`
         ).run(key, value, now);
-        recordAuditEvent(db, {
+        await recordAuditEvent(db, {
           actorUserId: user.id,
           actorRole: user.role,
           action: "SETTINGS_UPDATED",

@@ -5,11 +5,16 @@
   "private": true,
   "description": "LAST ONE STUDIO digital platform — commercial production showcase, Creative Academy, Internship ecosystem, and Client/Student/PM portals.",
   "scripts": {
-    "dev": "node --watch backend/server.js",
-    "start": "node backend/server.js",
+    "dev": "node --env-file-if-exists=.env --watch backend/server.js",
+    "start": "node --env-file-if-exists=.env backend/server.js",
+    "migrate:supabase": "node --env-file-if-exists=.env scripts/migrate-sqlite-to-postgres.js",
     "test": "node tests/verify_platform.mjs"
   },
   "engines": {
     "node": ">=22.0.0"
+  },
+  "dependencies": {
+    "nodemailer": "^10.6.2",
+    "pg": "^8.23.1"
   }
 }

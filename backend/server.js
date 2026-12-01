@@ -4,6 +4,7 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { cleanupExpiredSessions } from "./src/auth.js";
 import { initDatabase } from "./src/db.js";
+import { sendAuthEmail } from "./src/mailer.js";
 import { handleApiRequest } from "./src/routes.js";
 
 const APP_ROOT_DIR = path.dirname(path.dirname(fileURLToPath(import.meta.url)));
@@ -46,9 +47,9 @@ const SECURITY_HEADERS = {
   "Referrer-Policy": "strict-origin-when-cross-origin"
 };
 
-export function createAppServer({ dbPath = process.env.DB_PATH } = {}) {
-  const db = initDatabase(dbPath);
-  cleanupExpiredSessions(db);
+export async function createAppServer({ dbPath = process.env.DB_PATH, mailer = sendAuthEmail } = {}) {
+  const db = await initDatabase(dbPath);
+  await cleanupExpiredSessions(db);
 
   const server = http.createServer(async (req, res) => {
     let reqUrl;
@@ -60,7 +61,7 @@ export function createAppServer({ dbPath = process.env.DB_PATH } = {}) {
     }
 
     if (reqUrl.pathname.startsWith("/api/")) {
-      return handleApiRequest(req, res, db, reqUrl);
+      return handleApiRequest(req, res, db, reqUrl, mailer);
     }
 
     if (req.method !== "GET" && req.method !== "HEAD") {
@@ -121,7 +122,7 @@ const isMain = process.argv[1] && path.resolve(process.argv[1]) === fileURLToPat
 if (isMain) {
   const port = Number(process.env.PORT || 3000);
   const host = process.env.HOST || "127.0.0.1";
-  const { server } = createAppServer();
+  const { server } = await createAppServer();
   server.listen(port, host, () => {
     console.log(`LAST ONE STUDIO running at http://${host}:${port}`);
   });
