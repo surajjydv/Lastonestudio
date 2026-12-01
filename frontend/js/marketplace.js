@@ -1,21 +1,109 @@
 import { esc } from "./portal-common.js";
 import {
   FAQ_ITEMS,
-  PACKAGE_BUILDER_ITEMS,
-  SERVICE_CATEGORIES,
-  SERVICE_ITEMS,
+  PACKAGE_BUILDER_ITEMS as FALLBACK_BUILDER_ITEMS,
+  SERVICE_ITEMS as FALLBACK_SERVICES,
   formatInr
 } from "./service-catalog.js";
 
-let activeCategory = "ALL";
+let catalogServices = FALLBACK_SERVICES;
+let builderItems = FALLBACK_BUILDER_ITEMS;
+let activeDiscoveryTab = "all";
 let activePricingGroup = "all";
 
 const builderState = new Map(
-  PACKAGE_BUILDER_ITEMS.map((item, idx) => [
-    item.id,
-    { selected: idx === 0, qty: item.defaultQty }
-  ])
+  builderItems.map((item) => [item.id, { selected: false, qty: item.defaultQty }])
 );
+
+const NEED_TODAY_CARDS = [
+  {
+    serviceId: "ads-management",
+    title: "RUN ADS",
+    highlights: "Meta Ads · Instagram Ads · Facebook Ads · Google Ads · YouTube Ads",
+    filterTab: "advertising"
+  },
+  {
+    serviceId: "ad-production-basic",
+    title: "AD SHOOT",
+    highlights: "Product Advertisement · Brand Commercial · Promotional Films · Social Ad Production",
+    filterTab: "advertising"
+  },
+  {
+    serviceId: "video-shoot-half",
+    title: "VIDEO SHOOT",
+    highlights: "Personal Video Shoot · Corporate Shoot · YouTube Shoot · Event Videography",
+    filterTab: "video-production"
+  },
+  {
+    serviceId: "reels-editing",
+    title: "VIDEO EDITING",
+    highlights: "Instagram Reels Editing · YouTube Editing · Commercial & Film Editing · Color Grading",
+    filterTab: "video-editing"
+  },
+  {
+    serviceId: "photography-session",
+    title: "PHOTOGRAPHY",
+    highlights: "Product Photography · Personal Photoshoots · Fashion Photography · Commercial Shoots",
+    filterTab: "photography"
+  },
+  {
+    serviceId: "social-media-monthly",
+    title: "SOCIAL MEDIA MANAGEMENT",
+    highlights: "Instagram & Facebook Management · Content Planning · Publishing · Monthly Management",
+    filterTab: "digital-marketing"
+  },
+  {
+    serviceId: "film-and-music-production",
+    title: "FILM PRODUCTION",
+    highlights: "Short Films · Feature Films · Music Videos · Documentaries · Corporate Films",
+    filterTab: "film-production"
+  },
+  {
+    serviceId: "brand-design-youtube",
+    title: "BRANDING & DESIGN",
+    highlights: "Graphic Design · Brand Identity · Thumbnails · Promotional Creatives · Personal Branding",
+    filterTab: "design-branding"
+  }
+];
+
+const DISCOVERY_TABS = [
+  { id: "all", label: "All Services", match: () => true },
+  {
+    id: "advertising",
+    label: "Advertising",
+    match: (s) => ["ads-management", "ad-production"].includes(s.categoryId)
+  },
+  {
+    id: "video-production",
+    label: "Video Production",
+    match: (s) => ["ad-production", "video-shoot"].includes(s.categoryId)
+  },
+  {
+    id: "video-editing",
+    label: "Video Editing",
+    match: (s) => s.categoryId === "video-editing"
+  },
+  {
+    id: "photography",
+    label: "Photography",
+    match: (s) => s.categoryId === "photography"
+  },
+  {
+    id: "digital-marketing",
+    label: "Digital Marketing",
+    match: (s) => ["ads-management", "social-media"].includes(s.categoryId)
+  },
+  {
+    id: "film-production",
+    label: "Film Production",
+    match: (s) => s.id === "film-and-music-production"
+  },
+  {
+    id: "design-branding",
+    label: "Design & Branding",
+    match: (s) => s.id === "brand-design-youtube"
+  }
+];
 
 function buildBookingUrl(item) {
   const params = new URLSearchParams();
@@ -28,21 +116,54 @@ function buildBookingUrl(item) {
   return `start-project.html?${params.toString()}`;
 }
 
+function renderNeedTodayCards() {
+  const mount = document.querySelector("#need-today-grid");
+  if (!mount) return;
+
+  mount.innerHTML = NEED_TODAY_CARDS.map((card, idx) => {
+    const svc = catalogServices.find((s) => s.id === card.serviceId);
+    if (!svc) return "";
+    return `
+      <article class="need-card">
+        <div class="need-card-media">
+          <img src="${esc(svc.image)}" alt="${esc(card.title)}" loading="lazy" />
+          <span class="need-card-num">${String(idx + 1).padStart(2, "0")}</span>
+        </div>
+        <div class="need-card-body">
+          <h3>${esc(card.title)}</h3>
+          <p class="need-card-sub">${esc(card.highlights)}</p>
+          <div class="need-card-price">${esc(svc.priceLabel)}</div>
+          <div class="need-card-actions">
+            <button type="button" class="need-explore-btn" data-jump-filter="${esc(card.filterTab)}">Explore &darr;</button>
+            <a class="need-book-link" href="${esc(buildBookingUrl(svc))}">Book Service &nearr;</a>
+          </div>
+        </div>
+      </article>
+    `;
+  }).join("");
+
+  mount.querySelectorAll("[data-jump-filter]").forEach((btn) => {
+    btn.addEventListener("click", () => {
+      activeDiscoveryTab = btn.dataset.jumpFilter;
+      renderServiceTabs();
+      renderServiceCards();
+      document.querySelector("#services-marketplace")?.scrollIntoView({ behavior: "smooth" });
+    });
+  });
+}
+
 function renderServiceTabs() {
   const mount = document.querySelector("#service-category-tabs");
   if (!mount) return;
-  const tabs = [{ id: "ALL", label: "All Services" }, ...SERVICE_CATEGORIES.map((c) => ({ id: c.id, label: `${c.code}. ${c.label}` }))];
 
-  mount.innerHTML = tabs
-    .map(
-      (t) =>
-        `<button type="button" class="market-tab" role="tab" data-cat="${esc(t.id)}" aria-selected="${activeCategory === t.id}">${esc(t.label)}</button>`
-    )
-    .join("");
+  mount.innerHTML = DISCOVERY_TABS.map(
+    (t) =>
+      `<button type="button" class="market-tab" role="tab" data-cat="${esc(t.id)}" aria-selected="${activeDiscoveryTab === t.id}">${esc(t.label)}</button>`
+  ).join("");
 
   mount.querySelectorAll("[data-cat]").forEach((btn) => {
     btn.addEventListener("click", () => {
-      activeCategory = btn.dataset.cat;
+      activeDiscoveryTab = btn.dataset.cat;
       renderServiceTabs();
       renderServiceCards();
     });
@@ -52,7 +173,8 @@ function renderServiceTabs() {
 function renderServiceCards() {
   const mount = document.querySelector("#service-market-grid");
   if (!mount) return;
-  const items = activeCategory === "ALL" ? SERVICE_ITEMS : SERVICE_ITEMS.filter((s) => s.categoryId === activeCategory);
+  const tab = DISCOVERY_TABS.find((t) => t.id === activeDiscoveryTab) || DISCOVERY_TABS[0];
+  const items = catalogServices.filter(tab.match);
 
   mount.innerHTML = items
     .map(
@@ -76,31 +198,6 @@ function renderServiceCards() {
           ${item.notes ? `<p class="service-note-box">${esc(item.notes)}</p>` : ""}
           <div class="service-market-foot">
             <a class="book-btn" href="${esc(buildBookingUrl(item))}">Book This Service &nearr;</a>
-          </div>
-        </div>
-      </article>
-    `
-    )
-    .join("");
-}
-
-function renderPopularServices() {
-  const mount = document.querySelector("#popular-services-grid");
-  if (!mount) return;
-  const popular = SERVICE_ITEMS.filter((s) => s.popular);
-  mount.innerHTML = popular
-    .map(
-      (item) => `
-      <article class="popular-card">
-        <div>
-          <small>${esc(item.categoryLabel)}</small>
-          <h3>${esc(item.name)}</h3>
-          <p>${esc(item.shortDescription)}</p>
-        </div>
-        <div>
-          <div class="popular-price">${esc(item.priceLabel)}</div>
-          <div style="margin-top:12px">
-            <a class="text-link light-link" href="${esc(buildBookingUrl(item))}">Book This Service <b aria-hidden="true">&nearr;</b></a>
           </div>
         </div>
       </article>
@@ -140,8 +237,8 @@ function renderPricingGrid() {
   if (!mount) return;
   const items =
     activePricingGroup === "all"
-      ? SERVICE_ITEMS
-      : SERVICE_ITEMS.filter((s) => s.pricingGroup === activePricingGroup);
+      ? catalogServices
+      : catalogServices.filter((s) => s.pricingGroup === activePricingGroup);
 
   mount.innerHTML = items
     .map(
@@ -163,7 +260,7 @@ function renderPricingGrid() {
               <p style="margin:8px 0 0"><strong>Timeline:</strong> ${esc(item.timeline)}<br /><strong>Revisions:</strong> ${esc(item.revisions)}</p>
             </div>
             <div>
-              <h4>What's Not Included</h4>
+              <h4>Exclusions &amp; Notes</h4>
               <ul>${item.excluded.map((ex) => `<li>${esc(ex)}</li>`).join("")}</ul>
               ${item.notes ? `<p style="margin:8px 0 0;color:#8e3424">${esc(item.notes)}</p>` : ""}
             </div>
@@ -180,8 +277,8 @@ function renderPackageBuilder() {
   const listMount = document.querySelector("#builder-list");
   if (!listMount) return;
 
-  listMount.innerHTML = PACKAGE_BUILDER_ITEMS.map((item) => {
-    const state = builderState.get(item.id);
+  listMount.innerHTML = builderItems.map((item) => {
+    const state = builderState.get(item.id) || { selected: false, qty: item.defaultQty };
     return `
       <div class="builder-row ${state.selected ? "is-selected" : ""}">
         <input type="checkbox" id="bld-${esc(item.id)}" data-bld-check="${esc(item.id)}" ${state.selected ? "checked" : ""} />
@@ -208,7 +305,7 @@ function renderPackageBuilder() {
 
   listMount.querySelectorAll("[data-bld-qty]").forEach((inp) => {
     inp.addEventListener("input", () => {
-      const item = PACKAGE_BUILDER_ITEMS.find((i) => i.id === inp.dataset.bldQty);
+      const item = builderItems.find((i) => i.id === inp.dataset.bldQty);
       const val = Math.max(1, Math.min(item.maxQty, Number(inp.value) || 1));
       builderState.get(inp.dataset.bldQty).qty = val;
       updateBuilderSummary();
@@ -228,9 +325,9 @@ function updateBuilderSummary() {
   const chosen = [];
   const serviceValues = new Set();
 
-  for (const item of PACKAGE_BUILDER_ITEMS) {
+  for (const item of builderItems) {
     const st = builderState.get(item.id);
-    if (!st.selected) continue;
+    if (!st || !st.selected) continue;
     const sub = item.unitPriceInr * st.qty;
     total += sub;
     chosen.push(`${st.qty}x ${item.label} (${formatInr(sub)})`);
@@ -238,14 +335,18 @@ function updateBuilderSummary() {
   }
 
   if (chosen.length === 0) {
-    estimateEl.textContent = "₹0";
-    listEl.innerHTML = "<li>Select one or more services on the left to build a custom brief.</li>";
+    estimateEl.textContent = "Select services";
+    estimateEl.style.fontSize = "clamp(22px, 2.5vw, 28px)";
+    listEl.innerHTML = "<li>Choose one or more services on the left to calculate an indicative baseline estimate.</li>";
+    ctaEl.textContent = "Request Custom Quote ↗";
     ctaEl.setAttribute("href", "start-project.html?type=other");
     return;
   }
 
-  estimateEl.textContent = `~${formatInr(total)}`;
+  estimateEl.textContent = `Indicative ~${formatInr(total)}`;
+  estimateEl.style.fontSize = "";
   listEl.innerHTML = chosen.map((c) => `<li>${esc(c)}</li>`).join("");
+  ctaEl.innerHTML = `Book Custom Package <span aria-hidden="true">&nearr;</span>`;
 
   const params = new URLSearchParams();
   params.set("type", "other");
@@ -269,10 +370,34 @@ function renderFaq() {
   ).join("");
 }
 
-renderServiceTabs();
-renderServiceCards();
-renderPopularServices();
-renderPricingTabs();
-renderPricingGrid();
-renderPackageBuilder();
-renderFaq();
+async function initMarketplace() {
+  try {
+    const res = await fetch("/api/services");
+    if (res.ok) {
+      const data = await res.json();
+      if (Array.isArray(data.services) && data.services.length > 0) {
+        catalogServices = data.services;
+      }
+      if (Array.isArray(data.packageBuilderItems) && data.packageBuilderItems.length > 0) {
+        builderItems = data.packageBuilderItems;
+        for (const item of builderItems) {
+          if (!builderState.has(item.id)) {
+            builderState.set(item.id, { selected: false, qty: item.defaultQty });
+          }
+        }
+      }
+    }
+  } catch {
+    // Fallback to imported centralized service-catalog.js
+  }
+
+  renderNeedTodayCards();
+  renderServiceTabs();
+  renderServiceCards();
+  renderPricingTabs();
+  renderPricingGrid();
+  renderPackageBuilder();
+  renderFaq();
+}
+
+initMarketplace();
