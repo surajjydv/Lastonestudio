@@ -6,7 +6,7 @@
 
 ## Client Service Marketplace
 - **Centralized Catalog**: `frontend/js/service-catalog.js` defines 7 categories (A–G), INR starting prices, deliverables, timelines, revisions, inclusions/exclusions, package builder items, and FAQs; also exposed at `GET /api/services`.
-- **Homepage (`frontend/index.html`, `frontend/css/marketplace.css`, `frontend/js/marketplace.js`)**: Cinematic hero (`"Your Vision. Our Production."`), category-filtered Service Marketplace, Popular Services, Pricing & Packages, Interactive Custom Package Builder (indicative INR estimate), Capabilities, Concept Work Portfolio, Why Last One Studio, 5-step Process, FAQ, Booking CTA, and Footer.
+- **Homepage (`frontend/index.html`, `frontend/css/marketplace.css`, `frontend/js/marketplace.js`)**: Cinematic hero (`"Your Vision. Our Production."`), 8-card "What Do You Need Today?" section, 8-tab Easy Service Discovery (loaded from `GET /api/services` with `service-catalog.js` fallback), Pricing & Packages, Custom Package Builder (empty-state `"Select services"` instead of `₹0`), 6-category Concept Work gallery, 5-pillar Why Last One Studio, 6-step Customer Journey, FAQ, and understated Secondary Academy Pathway.
 - **Booking Pre-Selection (`frontend/start-project.html`, `frontend/js/script.js`)**: Service cards and Package Builder deep-link to `start-project.html` with preselected project type, services, `selectedPackage`, budget estimate, and description; confirmed only after `POST /api/enquiries` returns `201`.
 - **Navigation**: Added explicit `Home` (`index.html`) link to `#primary-nav` across all 14 HTML pages.
 

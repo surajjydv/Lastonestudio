@@ -408,3 +408,174 @@
   .builder-row { grid-template-columns: auto 1fr; }
   .qty-control { grid-column: 2; justify-self: start; }
 }
+
+/* Section 2: What Do You Need Today? */
+.need-today-section {
+  background: var(--forest);
+  color: var(--white);
+}
+.need-grid {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 16px;
+}
+.need-card {
+  display: flex;
+  flex-direction: column;
+  background: #17251f;
+  border: 1px solid rgb(255 255 255 / 14%);
+  overflow: hidden;
+  transition: transform .25s ease, border-color .25s ease;
+}
+.need-card:hover {
+  transform: translateY(-4px);
+  border-color: var(--acid);
+}
+.need-card-media {
+  position: relative;
+  aspect-ratio: 16 / 10;
+  overflow: hidden;
+  background: #0f1915;
+}
+.need-card-media img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  opacity: .88;
+  transition: transform .55s cubic-bezier(.2,.7,.2,1);
+}
+.need-card:hover .need-card-media img { transform: scale(1.05); }
+.need-card-num {
+  position: absolute;
+  top: 10px;
+  left: 10px;
+  padding: 5px 8px;
+  background: rgb(16 26 23 / 85%);
+  color: var(--acid);
+  font: 700 9px/1 var(--display);
+  letter-spacing: .12em;
+}
+.need-card-body {
+  display: flex;
+  flex: 1 1 auto;
+  flex-direction: column;
+  padding: 18px;
+}
+.need-card-body h3 {
+  margin: 0 0 8px;
+  font: 700 18px/1.15 var(--display);
+  text-transform: uppercase;
+  letter-spacing: .02em;
+}
+.need-card-sub {
+  margin: 0 0 12px;
+  color: #bdc7bf;
+  font-size: 11px;
+  line-height: 1.55;
+}
+.need-card-price {
+  margin-top: auto;
+  padding-top: 12px;
+  border-top: 1px solid rgb(255 255 255 / 12%);
+  color: var(--acid);
+  font: 700 13px/1.2 var(--display);
+}
+.need-card-actions {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  margin-top: 12px;
+}
+.need-explore-btn {
+  background: transparent;
+  border: 0;
+  padding: 0;
+  color: #d6ddd6;
+  cursor: pointer;
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: .08em;
+  text-transform: uppercase;
+}
+.need-explore-btn:hover { color: var(--acid); }
+.need-book-link {
+  padding: 8px 12px;
+  background: var(--acid);
+  color: var(--forest);
+  font-size: 10px;
+  font-weight: 800;
+  letter-spacing: .05em;
+  text-transform: uppercase;
+  transition: background .2s ease;
+}
+.need-book-link:hover { background: #e8ff92; }
+
+/* Section 8: 6-Step Customer Journey */
+.journey-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  border-top: 1px solid #c2c8bd;
+  border-left: 1px solid #c2c8bd;
+}
+.journey-step {
+  padding: 24px 22px;
+  border-right: 1px solid #c2c8bd;
+  border-bottom: 1px solid #c2c8bd;
+  background: var(--paper);
+}
+.journey-step > span {
+  display: block;
+  color: var(--coral);
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: .12em;
+}
+.journey-step h3 {
+  margin: 18px 0 8px;
+  font: 600 20px/1.2 var(--display);
+}
+.journey-step p {
+  margin: 0;
+  color: #5e685f;
+  font-size: 12px;
+  line-height: 1.7;
+}
+
+/* Section 9: Secondary Academy Pathway */
+.academy-secondary {
+  background: #e9ebe3;
+  padding-block: 56px;
+  border-top: 1px solid #cfd5cb;
+}
+.academy-secondary-inner {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 24px;
+}
+.academy-secondary-copy h2 {
+  margin: 0 0 8px;
+  font: 600 28px/1.15 var(--display);
+}
+.academy-secondary-copy p {
+  margin: 0;
+  max-width: 560px;
+  color: #5b655c;
+  font-size: 13px;
+  line-height: 1.65;
+}
+.academy-secondary-links {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+}
+
+@media (max-width: 1040px) {
+  .need-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .journey-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+@media (max-width: 680px) {
+  .need-grid, .journey-grid { grid-template-columns: 1fr; }
+}

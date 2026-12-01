@@ -821,6 +821,9 @@ test("Client Service Marketplace: /api/services catalog, INR pricing, and select
   const indexRes = await req(baseUrl, "/index.html");
   assert.equal(indexRes.status, 200);
   assert.match(indexRes.text, /Your Vision\./);
+  assert.match(indexRes.text, /id="what-do-you-need"/);
+  assert.match(indexRes.text, /id="need-today-grid"/);
+  assert.match(indexRes.text, /id="academy-pathway"/);
   assert.match(indexRes.text, /id="services-marketplace"/);
   assert.match(indexRes.text, /id="pricing-packages"/);
   assert.match(indexRes.text, /id="package-builder"/);
