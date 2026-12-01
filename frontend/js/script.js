@@ -49,6 +49,25 @@ if (window.matchMedia("(pointer: fine)").matches && !window.matchMedia("(prefers
   const cursor = document.createElement("span");
   cursor.className = "custom-cursor";
   cursor.setAttribute("aria-hidden", "true");
+  const cursorSvg = document.createElementNS("http://www.w3.org/2000/svg", "svg");
+  cursorSvg.setAttribute("viewBox", "0 0 56 100");
+  cursorSvg.setAttribute("focusable", "false");
+  const cursorPath = "M 0 0 L 53 59 L 29 58 L 42 92 L 34 96 L 18 64 L 1 81 Z";
+  [
+    ["cursor-shadow", "#064b45", "4"],
+    ["cursor-neon", "#37f5d6", "2.5"],
+    ["cursor-highlight", "#e7fff9", "0.7"]
+  ].forEach(([className, color, width]) => {
+    const path = document.createElementNS("http://www.w3.org/2000/svg", "path");
+    path.setAttribute("class", className);
+    path.setAttribute("d", cursorPath);
+    path.setAttribute("fill", "rgba(80, 255, 225, 0.1)");
+    path.setAttribute("stroke", color);
+    path.setAttribute("stroke-width", width);
+    path.setAttribute("stroke-linejoin", "round");
+    cursorSvg.append(path);
+  });
+  cursor.append(cursorSvg);
   document.body.append(cursor);
   document.body.classList.add("has-custom-cursor");
   let cursorX = 0;
@@ -63,7 +82,7 @@ if (window.matchMedia("(pointer: fine)").matches && !window.matchMedia("(prefers
 
     if (!cursorFrame) {
       cursorFrame = window.requestAnimationFrame(() => {
-        cursor.style.transform = `translate3d(${cursorX}px, ${cursorY}px, 0) translate(-50%, -50%)`;
+        cursor.style.transform = `translate3d(${cursorX}px, ${cursorY}px, 0)`;
         cursorFrame = 0;
       });
     }
