@@ -1,20 +1,89 @@
 const menuButton = document.querySelector(".menu-toggle");
 const navigation = document.querySelector(".primary-nav");
 
-menuButton.addEventListener("click", () => {
-  const isExpanded = menuButton.getAttribute("aria-expanded") === "true";
-  menuButton.setAttribute("aria-expanded", String(!isExpanded));
-  menuButton.setAttribute("aria-label", isExpanded ? "Open menu" : "Close menu");
-  navigation.classList.toggle("is-open", !isExpanded);
-});
+if (menuButton && navigation) {
+  const header = menuButton.closest(".site-header");
+  const mobileNav = window.matchMedia("(max-width: 1100px)");
 
-navigation.addEventListener("click", (event) => {
-  if (event.target.closest("a")) {
-    menuButton.setAttribute("aria-expanded", "false");
-    menuButton.setAttribute("aria-label", "Open menu");
-    navigation.classList.remove("is-open");
+  function setMenuOpen(open) {
+    const expanded = mobileNav.matches && open;
+    menuButton.setAttribute("aria-expanded", String(expanded));
+    menuButton.setAttribute("aria-label", expanded ? "Close menu" : "Open menu");
+    navigation.classList.toggle("is-open", expanded);
+    navigation.inert = mobileNav.matches && !expanded;
+
+    if (!expanded) {
+      navigation.querySelectorAll(".nav-dropdown[open]").forEach((dropdown) => {
+        dropdown.open = false;
+      });
+    }
   }
-});
+
+  setMenuOpen(false);
+
+  menuButton.addEventListener("click", () => {
+    setMenuOpen(menuButton.getAttribute("aria-expanded") !== "true");
+  });
+
+  navigation.addEventListener("click", (event) => {
+    if (event.target.closest("a")) setMenuOpen(false);
+  });
+
+  document.addEventListener("pointerdown", (event) => {
+    if (menuButton.getAttribute("aria-expanded") === "true" && !header.contains(event.target)) {
+      setMenuOpen(false);
+    }
+  });
+
+  document.addEventListener("keydown", (event) => {
+    if (event.key === "Escape" && menuButton.getAttribute("aria-expanded") === "true") {
+      setMenuOpen(false);
+      menuButton.focus();
+    }
+  });
+
+  mobileNav.addEventListener("change", () => setMenuOpen(false));
+}
+
+if (window.matchMedia("(pointer: fine)").matches && !window.matchMedia("(prefers-reduced-motion: reduce)").matches) {
+  const cursor = document.createElement("span");
+  cursor.className = "custom-cursor";
+  cursor.setAttribute("aria-hidden", "true");
+  document.body.append(cursor);
+  document.body.classList.add("has-custom-cursor");
+  let cursorX = 0;
+  let cursorY = 0;
+  let cursorFrame = 0;
+
+  document.addEventListener("pointermove", (event) => {
+    if (event.pointerType !== "mouse") return;
+    cursorX = event.clientX;
+    cursorY = event.clientY;
+    cursor.classList.add("is-visible");
+
+    if (!cursorFrame) {
+      cursorFrame = window.requestAnimationFrame(() => {
+        cursor.style.transform = `translate3d(${cursorX}px, ${cursorY}px, 0) translate(-50%, -50%)`;
+        cursorFrame = 0;
+      });
+    }
+  });
+
+  document.addEventListener("pointerover", (event) => {
+    if (!(event.target instanceof Element)) return;
+    cursor.classList.toggle(
+      "is-active",
+      Boolean(event.target.closest("a, button, summary, [role='button'], input, select, textarea"))
+    );
+  });
+
+  document.addEventListener("pointerdown", () => cursor.classList.add("is-pressed"));
+  document.addEventListener("pointerup", () => cursor.classList.remove("is-pressed"));
+  document.addEventListener("pointerout", (event) => {
+    if (!event.relatedTarget) cursor.classList.remove("is-visible");
+  });
+  window.addEventListener("blur", () => cursor.classList.remove("is-visible"));
+}
 
 const revealObserver = new IntersectionObserver((entries, observer) => {
   entries.forEach((entry) => {
