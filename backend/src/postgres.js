@@ -55,13 +55,38 @@ function normalizeRow(row) {
   return row;
 }
 
+export function getSupabaseSslConfig(env = process.env) {
+  const mode = env.SUPABASE_SSL_MODE || "require";
+  if (mode !== "require" && mode !== "verify-full") {
+    throw new Error("SUPABASE_SSL_MODE must be either 'require' or 'verify-full'.");
+  }
+
+  const ca = env.SUPABASE_CA_CERT || (
+    env.SUPABASE_CA_CERT_PATH
+      ? fs.readFileSync(env.SUPABASE_CA_CERT_PATH, "utf8")
+      : undefined
+  );
+  if (mode === "verify-full" && !ca) {
+    throw new Error("SUPABASE_CA_CERT or SUPABASE_CA_CERT_PATH is required for verify-full TLS.");
+  }
+
+  return {
+    rejectUnauthorized: mode === "verify-full",
+    ...(ca ? { ca } : {})
+  };
+}
+
 export async function createPostgresDatabase(connectionString) {
   if (!/^postgres(ql)?:\/\//i.test(connectionString)) {
     throw new Error("SUPABASE_DB_URL must be a PostgreSQL connection string.");
   }
 
+  const parsedConnectionString = new URL(connectionString);
+  parsedConnectionString.searchParams.delete("sslmode");
+  parsedConnectionString.searchParams.delete("sslrootcert");
   const pool = new Pool({
-    connectionString,
+    connectionString: parsedConnectionString.toString(),
+    ssl: getSupabaseSslConfig(),
     max: Number(process.env.PG_POOL_MAX || (process.env.VERCEL ? 1 : 5)),
     connectionTimeoutMillis: 10_000
   });

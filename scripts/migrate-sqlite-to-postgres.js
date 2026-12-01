@@ -16,7 +16,8 @@ const TABLES = [
   "audit_events",
   "platform_settings",
   "email_otps",
-  "google_oauth_states"
+  "google_oauth_states",
+  "quiz_attempts"
 ];
 
 const GENERATED_ID_TABLES = [
@@ -29,8 +30,37 @@ const GENERATED_ID_TABLES = [
   "projects",
   "tasks",
   "audit_events",
-  "email_otps"
+  "email_otps",
+  "quiz_attempts"
 ];
+
+const PRIMARY_KEYS = {
+  users: "id",
+  courses: "id",
+  internship_tracks: "id",
+  sessions: "token",
+  enrollments: "id",
+  internship_applications: "id",
+  enquiries: "id",
+  projects: "id",
+  tasks: "id",
+  audit_events: "id",
+  platform_settings: "key",
+  email_otps: "id",
+  google_oauth_states: "state_hash",
+  quiz_attempts: "id"
+};
+
+function valuesMatch(table, sourceRow, destinationRow) {
+  return Object.entries(sourceRow).every(([column, sourceValue]) => {
+    if (!(column in destinationRow)) return false;
+    const destinationValue = destinationRow[column];
+    if (table === "users" && column === "email_verified") {
+      return Boolean(sourceValue) === Boolean(destinationValue);
+    }
+    return String(sourceValue ?? "") === String(destinationValue ?? "");
+  });
+}
 
 const sqlitePath = process.env.DB_PATH || path.join(process.cwd(), "data", "lastone.db");
 const connectionString = process.env.SUPABASE_DB_URL;
@@ -51,21 +81,33 @@ try {
     source.prepare("SELECT name FROM sqlite_master WHERE type = 'table'").all().map(({ name }) => name)
   );
   const copied = {};
+  const sourceRowsByTable = new Map();
 
   await destination.transaction(async () => {
     for (const table of TABLES) {
       if (!sourceTables.has(table)) continue;
-      const { count } = await destination.prepare(`SELECT COUNT(*) AS count FROM "${table}"`).get();
-      if (count > 0) {
-        throw new Error(`Supabase table "${table}" is not empty; migrate only into a new database.`);
+      const sourceRows = source.prepare(`SELECT * FROM "${table}"`).all();
+      const sourceKey = PRIMARY_KEYS[table];
+      const sourceByKey = new Map(sourceRows.map((row) => [String(row[sourceKey]), row]));
+      sourceRowsByTable.set(table, sourceByKey);
+
+      const destinationRows = await destination.prepare(`SELECT * FROM "${table}"`).all();
+      for (const destinationRow of destinationRows) {
+        const key = String(destinationRow[sourceKey]);
+        const sourceRow = sourceByKey.get(key);
+        if (!sourceRow || !valuesMatch(table, sourceRow, destinationRow)) {
+          throw new Error(
+            `Supabase table "${table}" contains data that differs from the SQLite source; migration stopped without overwriting it.`
+          );
+        }
       }
     }
 
     for (const table of TABLES) {
       if (!sourceTables.has(table)) continue;
-      const rows = source.prepare(`SELECT * FROM "${table}"`).all();
+      const rows = [...sourceRowsByTable.get(table).values()];
       if (rows.length === 0) {
-        copied[table] = 0;
+        copied[table] = { inserted: 0, alreadyPresent: 0 };
         continue;
       }
 
@@ -73,15 +115,17 @@ try {
       const columnList = columns.map((column) => `"${column}"`).join(", ");
       const placeholders = columns.map(() => "?").join(", ");
       const insert = destination.prepare(
-        `INSERT INTO "${table}" (${columnList}) VALUES (${placeholders})`
+        `INSERT INTO "${table}" (${columnList}) VALUES (${placeholders}) ON CONFLICT DO NOTHING`
       );
+      let inserted = 0;
       for (const row of rows) {
         const values = columns.map((column) => (
           table === "users" && column === "email_verified" ? Boolean(row[column]) : row[column]
         ));
-        await insert.run(...values);
+        const result = await insert.run(...values);
+        inserted += result.changes;
       }
-      copied[table] = rows.length;
+      copied[table] = { inserted, alreadyPresent: rows.length - inserted };
     }
 
     for (const table of GENERATED_ID_TABLES) {

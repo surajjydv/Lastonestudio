@@ -3,8 +3,26 @@ import fs from "node:fs";
 import path from "node:path";
 import test from "node:test";
 import { createAppServer } from "../backend/server.js";
+import { getSupabaseSslConfig } from "../backend/src/postgres.js";
 
 process.env.APP_SECRET = "unit-test-app-secret-with-at-least-32-chars";
+
+test("Supabase SSL mode requires encryption and supports verified TLS with a CA", () => {
+  assert.deepEqual(getSupabaseSslConfig({ SUPABASE_SSL_MODE: "require" }), {
+    rejectUnauthorized: false
+  });
+  assert.throws(
+    () => getSupabaseSslConfig({ SUPABASE_SSL_MODE: "verify-full" }),
+    /SUPABASE_CA_CERT/
+  );
+  assert.deepEqual(getSupabaseSslConfig({
+    SUPABASE_SSL_MODE: "verify-full",
+    SUPABASE_CA_CERT: "test CA certificate"
+  }), {
+    rejectUnauthorized: true,
+    ca: "test CA certificate"
+  });
+});
 
 async function startTestServer() {
   const mailbox = {};
