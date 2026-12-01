@@ -58,7 +58,7 @@ test("Static pages serve 200 and internal files are blocked", async (t) => {
 
   const publicFiles = [
     "/",
-    "/index.html",
+    "/index.html", "/login.html",
     "/academy.html",
     "/internships.html",
     "/client-portal.html",
@@ -83,7 +83,7 @@ test("Static pages serve 200 and internal files are blocked", async (t) => {
     "/script.js",
     "/js/script.js",
     "/portal-common.js",
-    "/js/portal-common.js",
+    "/js/portal-common.js", "/js/login.js",
     "/marketplace.js",
     "/js/marketplace.js",
     "/service-catalog.js",
@@ -117,7 +117,7 @@ test("Static pages serve 200 and internal files are blocked", async (t) => {
   }
 });
 
-test("Catalog exposes 17 Academy courses and 12 Internship tracks", async (t) => {
+test("Catalog exposes 24 Academy courses and 12 Internship tracks", async (t) => {
   const { server, db, baseUrl } = await startTestServer();
   t.after(() => {
     server.close();
@@ -126,11 +126,55 @@ test("Catalog exposes 17 Academy courses and 12 Internship tracks", async (t) =>
 
   const coursesRes = await req(baseUrl, "/api/courses");
   assert.equal(coursesRes.status, 200);
-  assert.equal(coursesRes.json.courses.length, 17);
+  assert.equal(coursesRes.json.courses.length, 24);
+  const freeCourses = coursesRes.json.courses.filter((c) => c.accessType === "FREE" && c.priceInr === 0);
+  const paidCourses = coursesRes.json.courses.filter((c) => c.accessType === "PAID" && c.priceInr > 0);
+  assert.ok(freeCourses.length >= 6, "Expected free courses open to every user");
+  assert.ok(paidCourses.length >= 10, "Expected paid online courses with INR pricing");
+
+  const clientAuth = await req(baseUrl, "/api/auth/demo", { method: "POST", body: { role: "CLIENT" } });
+  const freeEnroll = await req(baseUrl, `/api/courses/${freeCourses[0].id}/enroll`, {
+    method: "POST",
+    cookie: clientAuth.cookie
+  });
+  assert.equal(freeEnroll.status, 201);
 
   const internRes = await req(baseUrl, "/api/internships");
   assert.equal(internRes.status, 200);
   assert.equal(internRes.json.tracks.length, 12);
+
+  // Verify chapters (video + photo) and quiz (no answer leakage) on courses & internships
+  const sampleCourse = coursesRes.json.courses[0];
+  assert.ok(sampleCourse.chapters.length >= 4);
+  assert.ok(sampleCourse.chapters[0].videoUrl.startsWith("http"));
+  assert.ok(sampleCourse.chapters[0].referencePhotoUrl.startsWith("http"));
+  assert.ok(sampleCourse.quiz.length >= 3);
+  assert.equal("correctIndex" in sampleCourse.quiz[0], false);
+
+  const sampleTrack = internRes.json.tracks[0];
+  assert.ok(sampleTrack.chapters.length >= 4);
+  assert.ok(sampleTrack.chapters[0].videoUrl.startsWith("http"));
+  assert.ok(sampleTrack.chapters[0].referencePhotoUrl.startsWith("http"));
+  assert.ok(sampleTrack.quiz.length >= 3);
+  assert.equal("correctIndex" in sampleTrack.quiz[0], false);
+
+  const courseQuiz = await req(baseUrl, `/api/courses/${sampleCourse.id}/quiz`, {
+    method: "POST",
+    cookie: clientAuth.cookie,
+    body: { answers: [0, 1, 1] }
+  });
+  assert.equal(courseQuiz.status, 200);
+  assert.equal(courseQuiz.json.score, 100);
+  assert.equal(courseQuiz.json.passed, true);
+
+  const internQuiz = await req(baseUrl, `/api/internships/${sampleTrack.id}/quiz`, {
+    method: "POST",
+    cookie: clientAuth.cookie,
+    body: { answers: [0, 1, 1] }
+  });
+  assert.equal(internQuiz.status, 200);
+  assert.equal(internQuiz.json.score, 100);
+  assert.equal(internQuiz.json.passed, true);
 });
 
 test("Custom signup verification and password reset use one-time email codes", async (t) => {
@@ -578,7 +622,7 @@ test("Production mode disables demo auth, skips demo seed, and sets Secure cooki
   const userCount = db.prepare("SELECT COUNT(*) AS count FROM users").get().count;
   assert.equal(userCount, 0);
   const courseCount = db.prepare("SELECT COUNT(*) AS count FROM courses").get().count;
-  assert.equal(courseCount, 17);
+  assert.equal(courseCount, 24);
 
   // Demo auth endpoint returns 403
   const demoRes = await req(baseUrl, "/api/auth/demo", { method: "POST", body: { role: "PM" } });

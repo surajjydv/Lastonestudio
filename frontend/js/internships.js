@@ -1,4 +1,4 @@
-import { api, esc, getAuthContext, renderAuthStrip, showToast } from "./portal-common.js";
+import { api, esc, getAuthContext, openCurriculumModal, renderAuthStrip, showToast } from "./portal-common.js";
 
 let currentUser = null;
 let demoEnabled = false;
@@ -56,7 +56,7 @@ async function loadTracks() {
           <p style="margin-top:8px"><strong>Terms:</strong> ${esc(t.compensationTerms)}</p>
         </div>
         <div class="catalog-actions">
-          <button type="button" class="btn-dark" data-select-track="${t.id}">Apply for Track &darr;</button>
+          <div class="inline-actions" style="margin:0"><button type="button" class="btn-dark" data-select-track="${t.id}">Apply &darr;</button><button type="button" class="btn-outline-dark" data-open-track="${t.id}">Chapters &amp; Quiz</button></div>
           <span class="muted-note">Assessment required</span>
         </div>
       </article>
@@ -66,6 +66,15 @@ async function loadTracks() {
 
     select.innerHTML = tracks.map((t) => `<option value="${t.id}">${esc(t.title)} (${esc(t.division)})</option>`).join("");
     updatePromptHint();
+
+    grid.querySelectorAll("[data-open-track]").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        const track = tracks.find((t) => String(t.id) === String(btn.dataset.openTrack));
+        if (track) {
+          openCurriculumModal({ type: "INTERNSHIP", item: track });
+        }
+      });
+    });
 
     grid.querySelectorAll("[data-select-track]").forEach((btn) => {
       btn.addEventListener("click", () => {

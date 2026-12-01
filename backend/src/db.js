@@ -25,23 +25,30 @@ export const WORKFLOW_STAGES = [
 export const PROJECT_CATEGORIES = ["PRACTICE", "SUPERVISED_CLIENT", "PROFESSIONAL"];
 
 const COURSE_CATALOG = [
-  { slug: "professional-video-editing", title: "Professional Video Editing", category: "Post-Production", format: "Hybrid Practical", weeks: 8, modules: ["Assembly & Story Structure", "Rhythm, Pacing & Sound Cuts", "Multi-Cam & Commercial Workflows", "Client Feedback & Mastering"], assignment: "Cut a 60-second narrative brand teaser from raw rushes with clean L/J cuts." },
-  { slug: "adobe-premiere-pro", title: "Adobe Premiere Pro", category: "Post-Production", format: "Recorded", weeks: 6, modules: ["Timeline Architecture & Proxies", "Essential Graphics & Captions", "Lumetri Color & Audio Mixing", "Export Specs for Broadcast & Social"], assignment: "Deliver a 90-second YouTube documentary segment with dynamic lower-thirds." },
-  { slug: "davinci-resolve", title: "DaVinci Resolve", category: "Post-Production", format: "Live Cohort", weeks: 6, modules: ["Color Management & ACES", "Node Trees & Primary Balance", "Power Windows & Shot Matching", "Fairlight Finishing & Delivery"], assignment: "Grade a 10-shot short film sequence for consistent skin tones and mood." },
-  { slug: "after-effects-motion-graphics", title: "After Effects & Motion Graphics", category: "Post-Production", format: "Hybrid Practical", weeks: 8, modules: ["Keyframes & Graph Editor", "Kinetic Typography & Brand Systems", "2.5D Camera & Compositing", "Broadcast Ad Packaging"], assignment: "Create a 15-second animated product launch opener with custom easing." },
-  { slug: "content-creation", title: "Content Creation", category: "Creative", format: "Online", weeks: 6, modules: ["Audience Hooks & Format Design", "Scripting Short & Long Formats", "Solo Shoot Lighting & Audio", "Publishing Systems & Analytics"], assignment: "Script, shoot, and edit 3 cohesive vertical reels around one brand story." },
-  { slug: "cinematography", title: "Cinematography", category: "Film", format: "Hybrid Practical", weeks: 10, modules: ["Exposure, Lenses & Sensor Formats", "Natural & Studio Lighting Ratios", "Camera Movement & Blocking", "Visual Language & Lookbooks"], assignment: "Shoot a 60-second single-location scene demonstrating two contrasting lighting setups." },
-  { slug: "photography", title: "Photography", category: "Image", format: "Hybrid Practical", weeks: 6, modules: ["Manual Control & Optics", "Portrait & Fashion Lighting", "Product & Commercial Styling", "Lightroom Tethering & Retouching"], assignment: "Submit a 6-frame cohesive editorial or product series with lighting notes." },
-  { slug: "videography", title: "Videography", category: "Image", format: "Online", weeks: 6, modules: ["Run-and-Gun Event Coverage", "Gimbal, Handheld & Framing", "Wireless Audio Capture", "Fast Turnaround Event Edits"], assignment: "Capture and cut a 45-second event recap with live ambient sound." },
-  { slug: "filmmaking", title: "Filmmaking", category: "Film", format: "Live Cohort", weeks: 12, modules: ["Concept to Screenplay", "Pre-Production & Casting", "Directing Actors & Crew", "Post Supervision & Festival Delivery"], assignment: "Write a 3-page short script with shot list, moodboard, and production schedule." },
-  { slug: "digital-marketing", title: "Digital Marketing", category: "Marketing", format: "Online", weeks: 8, modules: ["Full-Funnel Campaign Strategy", "Landing Pages & Conversion Copy", "Paid & Organic Channel Mix", "Attribution & Reporting"], assignment: "Build a 30-day multi-channel launch plan with KPIs for a D2C product." },
-  { slug: "social-media-management", title: "Social Media Management", category: "Marketing", format: "Recorded", weeks: 6, modules: ["Editorial Calendars & Pillars", "Instagram & LinkedIn Growth", "Community & Creator Workflows", "Monthly Client Reporting"], assignment: "Draft a 4-week content calendar with 8 scripts and visual briefs." },
-  { slug: "meta-ads", title: "Meta Ads", category: "Performance", format: "Live Cohort", weeks: 5, modules: ["Campaign Structure & Pixel Setup", "Creative Testing Frameworks", "Audience Signals & Retargeting", "ROAS Optimization & Scaling"], assignment: "Design a 3-tier Meta Ads campaign structure with 4 ad creative angles." },
-  { slug: "google-ads", title: "Google Ads", category: "Performance", format: "Online", weeks: 5, modules: ["Search Intent & Keyword Architecture", "YouTube Video Ad Funnels", "Performance Max & Bidding", "Conversion Tracking & Audits"], assignment: "Build a Search + YouTube campaign blueprint with negative keyword guardrails." },
-  { slug: "graphic-design", title: "Graphic Design", category: "Design", format: "Hybrid Practical", weeks: 8, modules: ["Typography & Grid Systems", "Brand Identity & Logos", "Campaign Key Visuals & Thumbnails", "Print & Digital Handoff"], assignment: "Design a brand mini-kit with 3 YouTube thumbnails and 2 social carousels." },
-  { slug: "advertisement-production", title: "Advertisement Production", category: "Commercial", format: "Live Cohort", weeks: 8, modules: ["Creative Briefs & Treatments", "Commercial Storyboarding", "Agency-Client Shoot Execution", "15s/30s/60s Cutdowns"], assignment: "Produce a complete director's treatment and storyboard for a 30-second product spot." },
-  { slug: "personal-branding", title: "Personal Branding", category: "Creative", format: "Online", weeks: 4, modules: ["Positioning & Voice", "Visual Signature & Formats", "Founder Video Authority", "Distribution & Monetization"], assignment: "Define a creator positioning doc and record a 60-second flagship intro video." },
-  { slug: "youtube-content-production", title: "YouTube Content Production", category: "Creative", format: "Hybrid Practical", weeks: 6, modules: ["Packaging: Titles & Thumbnails", "Retention Pacing & Storytelling", "Studio Setups & Sound", "Channel Analytics & Workflows"], assignment: "Package 3 video concepts with A/B thumbnails and a 5-minute retention outline." }
+  { slug: "professional-video-editing", title: "Professional Video Editing", category: "Post-Production", format: "Hybrid Practical", weeks: 8, accessType: "PAID", priceInr: 4999, modules: ["Assembly & Story Structure", "Rhythm, Pacing & Sound Cuts", "Multi-Cam & Commercial Workflows", "Client Feedback & Mastering"], assignment: "Cut a 60-second narrative brand teaser from raw rushes with clean L/J cuts." },
+  { slug: "adobe-premiere-pro", title: "Adobe Premiere Pro", category: "Post-Production", format: "Online Recorded", weeks: 6, accessType: "PAID", priceInr: 2999, modules: ["Timeline Architecture & Proxies", "Essential Graphics & Captions", "Lumetri Color & Audio Mixing", "Export Specs for Broadcast & Social"], assignment: "Deliver a 90-second YouTube documentary segment with dynamic lower-thirds." },
+  { slug: "davinci-resolve", title: "DaVinci Resolve", category: "Post-Production", format: "Online Live Cohort", weeks: 6, accessType: "PAID", priceInr: 5999, modules: ["Color Management & ACES", "Node Trees & Primary Balance", "Power Windows & Shot Matching", "Fairlight Finishing & Delivery"], assignment: "Grade a 10-shot short film sequence for consistent skin tones and mood." },
+  { slug: "after-effects-motion-graphics", title: "After Effects & Motion Graphics", category: "Post-Production", format: "Hybrid Practical", weeks: 8, accessType: "PAID", priceInr: 6999, modules: ["Keyframes & Graph Editor", "Kinetic Typography & Brand Systems", "2.5D Camera & Compositing", "Broadcast Ad Packaging"], assignment: "Create a 15-second animated product launch opener with custom easing." },
+  { slug: "content-creation", title: "Content Creation", category: "Creative", format: "Online Free", weeks: 6, accessType: "FREE", priceInr: 0, modules: ["Audience Hooks & Format Design", "Scripting Short & Long Formats", "Solo Shoot Lighting & Audio", "Publishing Systems & Analytics"], assignment: "Script, shoot, and edit 3 cohesive vertical reels around one brand story." },
+  { slug: "cinematography", title: "Cinematography", category: "Film", format: "Hybrid Practical", weeks: 10, accessType: "PAID", priceInr: 7999, modules: ["Exposure, Lenses & Sensor Formats", "Natural & Studio Lighting Ratios", "Camera Movement & Blocking", "Visual Language & Lookbooks"], assignment: "Shoot a 60-second single-location scene demonstrating two contrasting lighting setups." },
+  { slug: "photography", title: "Photography Foundations", category: "Image", format: "Online Free", weeks: 6, accessType: "FREE", priceInr: 0, modules: ["Manual Control & Optics", "Portrait & Fashion Lighting", "Product & Commercial Styling", "Lightroom Tethering & Retouching"], assignment: "Submit a 6-frame cohesive editorial or product series with lighting notes." },
+  { slug: "videography", title: "Videography", category: "Image", format: "Online", weeks: 6, accessType: "PAID", priceInr: 3499, modules: ["Run-and-Gun Event Coverage", "Gimbal, Handheld & Framing", "Wireless Audio Capture", "Fast Turnaround Event Edits"], assignment: "Capture and cut a 45-second event recap with live ambient sound." },
+  { slug: "filmmaking", title: "Filmmaking", category: "Film", format: "Online Live Cohort", weeks: 12, accessType: "PAID", priceInr: 9999, modules: ["Concept to Screenplay", "Pre-Production & Casting", "Directing Actors & Crew", "Post Supervision & Festival Delivery"], assignment: "Write a 3-page short script with shot list, moodboard, and production schedule." },
+  { slug: "digital-marketing", title: "Digital Marketing Fundamentals", category: "Marketing", format: "Online Free", weeks: 8, accessType: "FREE", priceInr: 0, modules: ["Full-Funnel Campaign Strategy", "Landing Pages & Conversion Copy", "Paid & Organic Channel Mix", "Attribution & Reporting"], assignment: "Build a 30-day multi-channel launch plan with KPIs for a D2C product." },
+  { slug: "social-media-management", title: "Social Media Management", category: "Marketing", format: "Online Recorded", weeks: 6, accessType: "PAID", priceInr: 2999, modules: ["Editorial Calendars & Pillars", "Instagram & LinkedIn Growth", "Community & Creator Workflows", "Monthly Client Reporting"], assignment: "Draft a 4-week content calendar with 8 scripts and visual briefs." },
+  { slug: "meta-ads", title: "Meta Ads", category: "Performance", format: "Online Live Cohort", weeks: 5, accessType: "PAID", priceInr: 3999, modules: ["Campaign Structure & Pixel Setup", "Creative Testing Frameworks", "Audience Signals & Retargeting", "ROAS Optimization & Scaling"], assignment: "Design a 3-tier Meta Ads campaign structure with 4 ad creative angles." },
+  { slug: "google-ads", title: "Google Ads", category: "Performance", format: "Online", weeks: 5, accessType: "PAID", priceInr: 3999, modules: ["Search Intent & Keyword Architecture", "YouTube Video Ad Funnels", "Performance Max & Bidding", "Conversion Tracking & Audits"], assignment: "Build a Search + YouTube campaign blueprint with negative keyword guardrails." },
+  { slug: "graphic-design", title: "Graphic Design", category: "Design", format: "Hybrid Practical", weeks: 8, accessType: "PAID", priceInr: 3999, modules: ["Typography & Grid Systems", "Brand Identity & Logos", "Campaign Key Visuals & Thumbnails", "Print & Digital Handoff"], assignment: "Design a brand mini-kit with 3 YouTube thumbnails and 2 social carousels." },
+  { slug: "advertisement-production", title: "Advertisement Production", category: "Commercial", format: "Online Live Cohort", weeks: 8, accessType: "PAID", priceInr: 6999, modules: ["Creative Briefs & Treatments", "Commercial Storyboarding", "Agency-Client Shoot Execution", "15s/30s/60s Cutdowns"], assignment: "Produce a complete director's treatment and storyboard for a 30-second product spot." },
+  { slug: "personal-branding", title: "Personal Branding", category: "Creative", format: "Online Free", weeks: 4, accessType: "FREE", priceInr: 0, modules: ["Positioning & Voice", "Visual Signature & Formats", "Founder Video Authority", "Distribution & Monetization"], assignment: "Define a creator positioning doc and record a 60-second flagship intro video." },
+  { slug: "youtube-content-production", title: "YouTube Content Production", category: "Creative", format: "Online Hybrid", weeks: 6, accessType: "PAID", priceInr: 3499, modules: ["Packaging: Titles & Thumbnails", "Retention Pacing & Storytelling", "Studio Setups & Sound", "Channel Analytics & Workflows"], assignment: "Package 3 video concepts with A/B thumbnails and a 5-minute retention outline." },
+  { slug: "sound-design-audio-engineering", title: "Sound Design & Audio Engineering", category: "Post-Production", format: "Hybrid Practical", weeks: 6, accessType: "PAID", priceInr: 4499, modules: ["Dialogue Cleanup & EQ", "Foley, Ambience & SFX Layering", "Dynamic Mixing & Sidechaining", "Broadcast & Streaming Loudness (-14/-23 LUFS)"], assignment: "Design a full soundscape and stem mix for a 45-second silent commercial clip." },
+  { slug: "vfx-compositing", title: "VFX & Compositing", category: "Post-Production", format: "Online Live Cohort", weeks: 8, accessType: "PAID", priceInr: 7499, modules: ["Rotoscoping & Keying", "Planar & 3D Camera Tracking", "Screen Replacements & Clean Plates", "Color Matching & Grain Integration"], assignment: "Complete a tracked screen-replacement and wire-removal shot with matching lens grain." },
+  { slug: "screenwriting-storytelling", title: "Screenwriting & Storytelling", category: "Film", format: "Online Free", weeks: 6, accessType: "FREE", priceInr: 0, modules: ["Premise, Loglines & Character Arcs", "Scene Structure & Subtext", "Visual Writing for Commercials & Shorts", "Table Reads & Script Revisions"], assignment: "Write a formatted 5-page short film or brand narrative screenplay." },
+  { slug: "reels-short-form-editing", title: "Reels & Short-Form Editing", category: "Post-Production", format: "Online Free", weeks: 4, accessType: "FREE", priceInr: 0, modules: ["3-Second Hook Engineering", "Beat-Synced Cuts & Speed Ramps", "Kinetic Captions & Sound Risers", "Batch Workflows for Creators"], assignment: "Edit 3 vertical 30-second reels with distinct hook styles and custom SFX." },
+  { slug: "commercial-product-photography", title: "Commercial Product Photography", category: "Image", format: "Hybrid Practical", weeks: 6, accessType: "PAID", priceInr: 4999, modules: ["Reflective & Matte Surface Lighting", "Set Styling & Props Composition", "Focus Stacking & Tethering", "Commercial Retouching & Color Accuracy"], assignment: "Shoot and retouch a 5-image hero product campaign with lighting diagrams." },
+  { slug: "creative-direction-lookbooks", title: "Creative Direction & Lookbooks", category: "Commercial", format: "Online Live Cohort", weeks: 6, accessType: "PAID", priceInr: 5999, modules: ["Brand Worldbuilding & References", "Pitch Decks & Director Treatments", "Wardrobe, Set & Casting Alignment", "On-Set Creative Supervision"], assignment: "Build a 10-slide commercial treatment and visual lookbook for a brand launch." },
+  { slug: "ai-creative-workflows", title: "AI Workflows for Creators & Editors", category: "Creative", format: "Online Free", weeks: 4, accessType: "FREE", priceInr: 0, modules: ["Pre-Viz Moodboards & Storyboards", "AI Voice Cleanup & Transcription", "Automated Rough Cuts & Localization", "Copyright & Studio Quality Guardrails"], assignment: "Produce a pre-production storyboard deck and localized multi-language cutdown." }
 ];
 
 const INTERNSHIP_TRACKS = [
@@ -110,7 +117,7 @@ export async function initDatabase(dbPath = getDefaultDbPath()) {
       title TEXT NOT NULL,
       category TEXT NOT NULL,
       format TEXT NOT NULL,
-      duration_weeks INTEGER NOT NULL,
+      duration_weeks INTEGER NOT NULL, access_type TEXT NOT NULL DEFAULT 'PAID' CHECK (access_type IN ('FREE','PAID')), price_inr INTEGER NOT NULL DEFAULT 0,
       modules_json TEXT NOT NULL,
       assignment_prompt TEXT NOT NULL
     );
@@ -232,6 +239,16 @@ export async function initDatabase(dbPath = getDefaultDbPath()) {
     );
     CREATE INDEX IF NOT EXISTS email_otps_email_purpose_idx ON email_otps(email, purpose, created_at DESC);
 
+    CREATE TABLE IF NOT EXISTS quiz_attempts (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      user_id INTEGER REFERENCES users(id) ON DELETE CASCADE,
+      target_type TEXT NOT NULL CHECK (target_type IN ('COURSE','INTERNSHIP')),
+      target_id INTEGER NOT NULL,
+      score INTEGER NOT NULL,
+      passed INTEGER NOT NULL DEFAULT 0,
+      created_at TEXT NOT NULL
+    );
+
     CREATE TABLE IF NOT EXISTS google_oauth_states (
       state_hash TEXT PRIMARY KEY,
       role TEXT NOT NULL CHECK (role IN ('CLIENT','STUDENT')),
@@ -289,8 +306,11 @@ async function migrateExistingSchema(db) {
   }
 
   const enquiryCols = db.prepare("PRAGMA table_info(enquiries)").all();
-  if (!enquiryCols.some((c) => c.name === "selected_package")) {
-    db.exec("ALTER TABLE enquiries ADD COLUMN selected_package TEXT NOT NULL DEFAULT '';");
+  if (!enquiryCols.some((c) => c.name === "selected_package")) { db.exec("ALTER TABLE enquiries ADD COLUMN selected_package TEXT NOT NULL DEFAULT '';"); }
+  const courseCols = db.prepare("PRAGMA table_info(courses)").all();
+  if (!courseCols.some((c) => c.name === "access_type")) db.exec("ALTER TABLE courses ADD COLUMN access_type TEXT NOT NULL DEFAULT 'PAID';");
+  if (!courseCols.some((c) => c.name === "price_inr")) db.exec("ALTER TABLE courses ADD COLUMN price_inr INTEGER NOT NULL DEFAULT 0;");
+  if (true) {
   }
 }
 
@@ -355,14 +375,14 @@ export async function withTransaction(db, fn) {
 }
 
 async function seedCatalogAndDemoData(db) {
-  const courseCount = (await db.prepare("SELECT COUNT(*) AS count FROM courses").get()).count;
-  if (courseCount === 0) {
+  const existingCourseSlugs = new Set((await db.prepare("SELECT slug FROM courses").all()).map((row) => row.slug));
+  if (existingCourseSlugs.size < COURSE_CATALOG.length) {
     const insertCourse = db.prepare(
-      `INSERT INTO courses (slug, title, category, format, duration_weeks, modules_json, assignment_prompt)
-       VALUES (?, ?, ?, ?, ?, ?, ?)`
+      `INSERT INTO courses (slug, title, category, format, duration_weeks, access_type, price_inr, modules_json, assignment_prompt)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`
     );
     for (const c of COURSE_CATALOG) {
-      await insertCourse.run(c.slug, c.title, c.category, c.format, c.weeks, JSON.stringify(c.modules), c.assignment);
+      if (!existingCourseSlugs.has(c.slug)) await insertCourse.run(c.slug, c.title, c.category, c.format, c.weeks, c.accessType || "PAID", c.priceInr || 0, JSON.stringify(c.modules), c.assignment);
     }
   }
 

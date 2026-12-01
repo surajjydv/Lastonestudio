@@ -302,3 +302,166 @@ export function renderAuthForms(container, { defaultRole = "STUDENT", onAuthChan
     }
   });
 }
+
+export function openCurriculumModal({ type, item, onQuizComplete }) {
+  let backdrop = document.querySelector("#curriculum-backdrop");
+  if (!backdrop) {
+    backdrop = document.createElement("div");
+    backdrop.id = "curriculum-backdrop";
+    backdrop.className = "curriculum-backdrop";
+    backdrop.setAttribute("role", "dialog");
+    backdrop.setAttribute("aria-modal", "true");
+    document.body.appendChild(backdrop);
+  }
+
+  const chapters = item.chapters || [];
+  const quiz = item.quiz || [];
+  let activeChapterIdx = 0;
+
+  function renderModal() {
+    const ch = chapters[activeChapterIdx] || chapters[0];
+    const kindLabel = type === "COURSE" ? "COURSE CHAPTERS & QUIZ" : "INTERNSHIP CHAPTERS & QUIZ";
+
+    backdrop.innerHTML = `
+      <div class="curriculum-modal">
+        <div class="curriculum-modal-head">
+          <div>
+            <small style="color:var(--acid);font-size:9px;font-weight:700;letter-spacing:.12em">${esc(kindLabel)}</small>
+            <h2>${esc(item.title)}</h2>
+          </div>
+          <button type="button" class="btn-outline" id="close-curriculum-btn">Close &times;</button>
+        </div>
+        <div class="curriculum-modal-body">
+          <div class="chapter-tabs" role="tablist">
+            ${chapters
+              .map(
+                (c, i) =>
+                  `<button type="button" class="chapter-tab" data-ch-idx="${i}" aria-selected="${i === activeChapterIdx}">Ch ${i + 1}: ${esc(c.title)}</button>`
+              )
+              .join("")}
+            <button type="button" class="chapter-tab" data-ch-idx="quiz" aria-selected="${activeChapterIdx === "quiz"}">Quiz (${quiz.length} Qs)</button>
+          </div>
+
+          ${
+            activeChapterIdx === "quiz"
+              ? renderQuizSection(quiz)
+              : ch
+                ? `
+              <div class="portal-card">
+                <div class="record-head">
+                  <h3 style="margin:0">${esc(ch.title)}</h3>
+                  <span class="status-badge dark">${esc(ch.duration)}</span>
+                </div>
+                <p class="muted-note" style="margin-bottom:14px">${esc(ch.summary)}</p>
+                <div class="chapter-media-grid">
+                  <div class="chapter-video-box">
+                    <video controls preload="metadata" poster="${esc(ch.posterUrl)}">
+                      <source src="${esc(ch.videoUrl)}" type="video/mp4" />
+                    </video>
+                  </div>
+                  <div class="chapter-photo-box">
+                    <figure>
+                      <img src="${esc(ch.referencePhotoUrl)}" alt="${esc(ch.photoCaption)}" loading="lazy" />
+                      <figcaption><strong>Reference Photo:</strong> ${esc(ch.photoCaption)}</figcaption>
+                    </figure>
+                  </div>
+                </div>
+                <div class="service-note-box" style="margin:14px 0 0">
+                  <strong>Practical Takeaway:</strong> ${esc(ch.takeaway)}
+                </div>
+              </div>
+            `
+                : `<p class="muted-note">No chapters available.</p>`
+          }
+        </div>
+      </div>
+    `;
+
+    backdrop.hidden = false;
+
+    backdrop.querySelector("#close-curriculum-btn").addEventListener("click", () => {
+      backdrop.hidden = true;
+    });
+
+    backdrop.querySelectorAll("[data-ch-idx]").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        activeChapterIdx = btn.dataset.chIdx === "quiz" ? "quiz" : Number(btn.dataset.chIdx);
+        renderModal();
+      });
+    });
+
+    const quizForm = backdrop.querySelector("#curriculum-quiz-form");
+    if (quizForm) {
+      quizForm.addEventListener("submit", async (e) => {
+        e.preventDefault();
+        const answers = quiz.map((q, idx) => {
+          const checked = quizForm.querySelector(`input[name="q-${idx}"]:checked`);
+          return checked ? Number(checked.value) : -1;
+        });
+        const endpoint =
+          type === "COURSE" ? `/api/courses/${item.id}/quiz` : `/api/internships/${item.id}/quiz`;
+        try {
+          const result = await api(endpoint, {
+            method: "POST",
+            body: JSON.stringify({ answers })
+          });
+          const summary = backdrop.querySelector("#quiz-result-summary");
+          summary.hidden = false;
+          summary.className = `quiz-feedback ${result.passed ? "ok" : ""}`;
+          summary.innerHTML = `<strong>Score: ${result.score}% (${result.correctCount}/${result.total}) — ${result.passed ? "PASSED" : "REVIEW & RETRY"}</strong>`;
+
+          result.results.forEach((r, idx) => {
+            const fb = backdrop.querySelector(`#quiz-fb-${idx}`);
+            if (fb) {
+              fb.hidden = false;
+              fb.className = `quiz-feedback ${r.isCorrect ? "ok" : ""}`;
+              fb.textContent = `${r.isCorrect ? "Correct:" : "Incorrect:"} ${r.explanation}`;
+            }
+          });
+          showToast(`Quiz graded: ${result.score}%`);
+          onQuizComplete?.(result);
+        } catch (err) {
+          showToast(err.message, true);
+        }
+      });
+    }
+  }
+
+  function renderQuizSection(questions) {
+    return `
+      <form class="quiz-box" id="curriculum-quiz-form">
+        <div>
+          <h3 style="margin:0 0 4px">Practical Knowledge Quiz</h3>
+          <p class="muted-note">Answer all ${questions.length} questions and submit for instant server grading.</p>
+        </div>
+        ${questions
+          .map(
+            (q, idx) => `
+          <div class="quiz-question">
+            <p>${idx + 1}. ${esc(q.question)}</p>
+            <div class="quiz-options">
+              ${q.options
+                .map(
+                  (opt, oIdx) => `
+                <label>
+                  <input type="radio" name="q-${idx}" value="${oIdx}" required />
+                  <span>${esc(opt)}</span>
+                </label>`
+                )
+                .join("")}
+            </div>
+            <div id="quiz-fb-${idx}" class="quiz-feedback" hidden></div>
+          </div>
+        `
+          )
+          .join("")}
+        <div id="quiz-result-summary" class="quiz-feedback" hidden></div>
+        <div class="inline-actions">
+          <button type="submit" class="btn-dark">Submit Quiz &amp; Grade &rarr;</button>
+        </div>
+      </form>
+    `;
+  }
+
+  renderModal();
+}

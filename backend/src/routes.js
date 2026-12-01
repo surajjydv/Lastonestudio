@@ -10,6 +10,7 @@ import {
   verifyPassword
 } from "./auth.js";
 import { PROJECT_CATEGORIES, WORKFLOW_STAGES, recordAuditEvent, withTransaction } from "./db.js";
+import { buildCourseCurriculum, buildInternshipCurriculum, gradeQuiz, sanitizeQuizForClient } from "./curriculum-data.js";
 import { ROLES, canAssignRole, hasPermission } from "./permissions.js";
 import {
   PACKAGE_BUILDER_ITEMS,
@@ -507,32 +508,82 @@ export async function handleApiRequest(req, res, db, url, mailer) {
     if (method === "GET" && pathname === "/api/courses") {
       const rows = await db.prepare("SELECT * FROM courses ORDER BY id ASC").all();
       return json(res, 200, {
-        courses: rows.map((c) => ({
-          id: c.id,
-          slug: c.slug,
-          title: c.title,
-          category: c.category,
-          format: c.format,
-          durationWeeks: c.duration_weeks,
-          modules: JSON.parse(c.modules_json),
-          assignmentPrompt: c.assignment_prompt
-        }))
+        courses: rows.map((c) => {
+          const modules = JSON.parse(c.modules_json);
+          const { chapters, quiz } = buildCourseCurriculum({ ...c, modules });
+          return {
+            id: c.id,
+            slug: c.slug,
+            title: c.title,
+            category: c.category,
+            format: c.format,
+            durationWeeks: c.duration_weeks,
+            accessType: c.access_type || "PAID",
+            priceInr: Number(c.price_inr || 0),
+            priceLabel: (c.access_type || "PAID") === "FREE" || Number(c.price_inr || 0) === 0 ? "FREE" : `₹${Number(c.price_inr).toLocaleString("en-IN")}`,
+            modules,
+            assignmentPrompt: c.assignment_prompt,
+            chapters,
+            quiz: sanitizeQuizForClient(quiz)
+          };
+        })
       });
     }
 
     if (method === "GET" && pathname === "/api/internships") {
       const rows = await db.prepare("SELECT * FROM internship_tracks ORDER BY id ASC").all();
       return json(res, 200, {
-        tracks: rows.map((t) => ({
-          id: t.id,
-          slug: t.slug,
-          title: t.title,
-          division: t.division,
-          eligibility: t.eligibility,
-          compensationTerms: t.compensation_terms,
-          assessmentPrompt: t.assessment_prompt
-        }))
+        tracks: rows.map((t) => {
+          const { chapters, quiz } = buildInternshipCurriculum(t);
+          return {
+            id: t.id,
+            slug: t.slug,
+            title: t.title,
+            division: t.division,
+            eligibility: t.eligibility,
+            compensationTerms: t.compensation_terms,
+            assessmentPrompt: t.assessment_prompt,
+            chapters,
+            quiz: sanitizeQuizForClient(quiz)
+          };
+        })
       });
+    }
+
+    const courseQuizMatch = pathname.match(/^\/api\/courses\/(\d+)\/quiz$/);
+    if (method === "POST" && courseQuizMatch) {
+      const courseId = Number(courseQuizMatch[1]);
+      const course = await db.prepare("SELECT * FROM courses WHERE id = ?").get(courseId);
+      if (!course) return json(res, 404, { error: "Course not found." });
+      const body = await readJsonBody(req);
+      const { quiz } = buildCourseCurriculum(course);
+      const graded = gradeQuiz(quiz, body.answers);
+      if (user) {
+        const now = new Date().toISOString();
+        await db.prepare(
+          "INSERT INTO quiz_attempts (user_id, target_type, target_id, score, passed, created_at) VALUES (?, 'COURSE', ?, ?, ?, ?)"
+        ).run(user.id, courseId, graded.score, graded.passed ? 1 : 0, now);
+        await db.prepare(
+          "UPDATE enrollments SET assessment_score = COALESCE(assessment_score, ?), updated_at = ? WHERE user_id = ? AND course_id = ?"
+        ).run(graded.score, now, user.id, courseId);
+      }
+      return json(res, 200, graded);
+    }
+
+    const internQuizMatch = pathname.match(/^\/api\/internships\/(\d+)\/quiz$/);
+    if (method === "POST" && internQuizMatch) {
+      const trackId = Number(internQuizMatch[1]);
+      const track = await db.prepare("SELECT * FROM internship_tracks WHERE id = ?").get(trackId);
+      if (!track) return json(res, 404, { error: "Internship track not found." });
+      const body = await readJsonBody(req);
+      const { quiz } = buildInternshipCurriculum(track);
+      const graded = gradeQuiz(quiz, body.answers);
+      if (user) {
+        await db.prepare(
+          "INSERT INTO quiz_attempts (user_id, target_type, target_id, score, passed, created_at) VALUES (?, 'INTERNSHIP', ?, ?, ?, ?)"
+        ).run(user.id, trackId, graded.score, graded.passed ? 1 : 0, new Date().toISOString());
+      }
+      return json(res, 200, graded);
     }
 
     // --- CLIENT ENQUIRIES & PORTAL ---
@@ -694,9 +745,9 @@ export async function handleApiRequest(req, res, db, url, mailer) {
     // --- STUDENT & INTERN PORTAL (PATHWAY A & PATHWAY B) ---
     const enrollMatch = pathname.match(/^\/api\/courses\/(\d+)\/enroll$/);
     if (method === "POST" && enrollMatch) {
-      if (!requireRole(user, ["STUDENT", "INTERN"], res)) return;
+      if (!user) return json(res, 401, { error: "Sign in to enroll in this course." });
       const courseId = Number(enrollMatch[1]);
-      const course = await db.prepare("SELECT id FROM courses WHERE id = ?").get(courseId);
+      const course = await db.prepare("SELECT id, access_type, price_inr FROM courses WHERE id = ?").get(courseId);
       if (!course) return json(res, 404, { error: "Course not found." });
 
       const existing = await db.prepare("SELECT id FROM enrollments WHERE user_id = ? AND course_id = ?").get(user.id, courseId);
@@ -715,7 +766,7 @@ export async function handleApiRequest(req, res, db, url, mailer) {
 
     const progressMatch = pathname.match(/^\/api\/enrollments\/(\d+)\/progress$/);
     if (method === "PATCH" && progressMatch) {
-      if (!requireRole(user, ["STUDENT", "INTERN"], res)) return;
+      if (!user) return json(res, 401, { error: "Sign in to enroll in this course." });
       const enrollmentId = Number(progressMatch[1]);
       const row = await db.prepare("SELECT * FROM enrollments WHERE id = ? AND user_id = ?").get(enrollmentId, user.id);
       if (!row) return json(res, 404, { error: "Enrollment not found." });

@@ -11,4 +11,5 @@
 - **Navigation**: Added explicit `Home` (`index.html`) link to `#primary-nav` across all 14 HTML pages.
 
 ## Verification
-- `npm test` runs `tests/verify_platform.mjs` (10 tests covering marketplace catalog & booking, functional workflows, RBAC, security boundaries, and production mode).
+- **Academy & Login**: 24 courses in `backend/src/db.js` with `access_type` (`FREE` | `PAID`) and `price_inr` (7 free courses open to every signed-in user + 17 paid online/hybrid courses in INR); `backend/src/curriculum-data.js` adds 4 chapters (with video + reference photo materials) and server-graded quizzes (`POST /api/courses/:id/quiz`, `POST /api/internships/:id/quiz`, stored in `quiz_attempts`) for all 24 courses and 12 internship tracks; `frontend/js/portal-common.js` renders the interactive Chapters & Quiz modal on `academy.html` and `internships.html`; dedicated `frontend/login.html` + `frontend/js/login.js` handles auth and role-based redirect.
+- **Verification**: `npm test` runs `tests/verify_platform.mjs` (12 tests covering marketplace catalog & booking, 24 courses, login page, email verification, RBAC, security boundaries, and production mode).

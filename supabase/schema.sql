@@ -28,7 +28,7 @@ CREATE TABLE IF NOT EXISTS courses (
   title TEXT NOT NULL,
   category TEXT NOT NULL,
   format TEXT NOT NULL,
-  duration_weeks INTEGER NOT NULL,
+  duration_weeks INTEGER NOT NULL, access_type TEXT NOT NULL DEFAULT 'PAID' CHECK (access_type IN ('FREE','PAID')), price_inr INTEGER NOT NULL DEFAULT 0,
   modules_json TEXT NOT NULL,
   assignment_prompt TEXT NOT NULL
 );
@@ -163,3 +163,13 @@ CREATE INDEX IF NOT EXISTS internship_applications_user_id_idx ON internship_app
 CREATE INDEX IF NOT EXISTS projects_client_user_id_idx ON projects(client_user_id);
 CREATE INDEX IF NOT EXISTS projects_mentor_id_idx ON projects(mentor_id);
 CREATE INDEX IF NOT EXISTS tasks_assignee_id_idx ON tasks(assignee_id);
+
+CREATE TABLE IF NOT EXISTS quiz_attempts (
+  id SERIAL PRIMARY KEY,
+  user_id INTEGER REFERENCES users(id) ON DELETE CASCADE,
+  target_type TEXT NOT NULL CHECK (target_type IN ('COURSE','INTERNSHIP')),
+  target_id INTEGER NOT NULL,
+  score INTEGER NOT NULL,
+  passed INTEGER NOT NULL DEFAULT 0,
+  created_at TEXT NOT NULL
+);

@@ -1,9 +1,10 @@
-import { api, esc, getAuthContext, renderAuthStrip, showToast } from "./portal-common.js";
+import { api, esc, getAuthContext, openCurriculumModal, renderAuthStrip, showToast } from "./portal-common.js";
 
 let currentUser = null;
 let demoEnabled = false;
 let allCourses = [];
 let activeCategory = "ALL";
+let activeAccess = "ALL";
 let enrolledCourseIds = new Set();
 
 async function init() {
@@ -41,7 +42,7 @@ async function loadCourses() {
 
 async function syncEnrollments() {
   enrolledCourseIds = new Set();
-  if (!currentUser || !["STUDENT", "INTERN"].includes(currentUser.role)) return;
+  if (!currentUser || !["STUDENT", "INTERN", "PROFESSIONAL"].includes(currentUser.role)) return;
   try {
     const dash = await api("/api/student/dashboard");
     for (const enr of dash.enrollments || []) {
@@ -54,15 +55,35 @@ async function syncEnrollments() {
 
 function renderFilters() {
   const categories = ["ALL", ...new Set(allCourses.map((c) => c.category))];
+  const accessFilters = [
+    { id: "ALL", label: "All Access" },
+    { id: "FREE", label: "Free For All" },
+    { id: "PAID", label: "Paid Online" }
+  ];
   const mount = document.querySelector("#course-filters");
-  mount.innerHTML = categories
-    .map(
-      (cat) =>
-        `<button type="button" class="filter-chip" data-cat="${esc(cat)}" aria-pressed="${cat === activeCategory}">${esc(cat)}</button>`
-    )
-    .join("");
+  mount.innerHTML =
+    accessFilters
+      .map(
+        (a) =>
+          `<button type="button" class="filter-chip" data-access="${esc(a.id)}" aria-pressed="${a.id === activeAccess}">${esc(a.label)}</button>`
+      )
+      .join("") +
+    categories
+      .map(
+        (cat) =>
+          `<button type="button" class="filter-chip" data-cat="${esc(cat)}" aria-pressed="${cat === activeCategory}">${esc(cat)}</button>`
+      )
+      .join("");
 
-  mount.querySelectorAll(".filter-chip").forEach((btn) => {
+  mount.querySelectorAll("[data-access]").forEach((btn) => {
+    btn.addEventListener("click", () => {
+      activeAccess = btn.dataset.access;
+      renderFilters();
+      renderCatalog();
+    });
+  });
+
+  mount.querySelectorAll("[data-cat]").forEach((btn) => {
     btn.addEventListener("click", () => {
       activeCategory = btn.dataset.cat;
       renderFilters();
@@ -73,11 +94,20 @@ function renderFilters() {
 
 function renderCatalog() {
   const grid = document.querySelector("#course-catalog-grid");
-  const filtered = activeCategory === "ALL" ? allCourses : allCourses.filter((c) => c.category === activeCategory);
+  const filtered = allCourses.filter((c) => {
+    const matchCat = activeCategory === "ALL" || c.category === activeCategory;
+    const matchAccess = activeAccess === "ALL" || (c.accessType || "PAID") === activeAccess;
+    return matchCat && matchAccess;
+  });
 
   grid.innerHTML = filtered
     .map((course, idx) => {
       const isEnrolled = enrolledCourseIds.has(course.id);
+      const isFree = course.accessType === "FREE" || Number(course.priceInr || 0) === 0;
+      const badgeHtml = isFree
+        ? `<span class="status-badge acid">FREE FOR ALL</span>`
+        : `<span class="status-badge dark">${esc(course.priceLabel || `₹${course.priceInr}`)}</span>`;
+
       return `
         <article class="catalog-item">
           <div>
@@ -85,6 +115,7 @@ function renderCatalog() {
               <span>${String(idx + 1).padStart(2, "0")} / ${esc(course.category)}</span>
               <span>${esc(course.format)} &middot; ${course.durationWeeks}W</span>
             </div>
+            <div style="margin-top:10px">${badgeHtml}</div>
             <h3>${esc(course.title)}</h3>
             <p><strong>Practical Brief:</strong> ${esc(course.assignmentPrompt)}</p>
             <ol class="module-list">
@@ -92,27 +123,40 @@ function renderCatalog() {
             </ol>
           </div>
           <div class="catalog-actions">
-            ${
-              isEnrolled
-                ? `<a class="btn-acid" href="student-portal.html">Continue in Portal &rarr;</a>`
-                : `<button type="button" class="btn-dark" data-enroll-id="${course.id}">Enroll (Pathway A)</button>`
-            }
-            <span class="muted-note">${course.modules.length} modules</span>
+            <div class="inline-actions" style="margin:0">
+              ${
+                isEnrolled
+                  ? `<a class="btn-acid" href="student-portal.html">Continue &rarr;</a>`
+                  : `<button type="button" class="${isFree ? "btn-acid" : "btn-dark"}" data-enroll-id="${course.id}">${isFree ? "Enroll Free" : `Enroll (${esc(course.priceLabel)})`}</button>`
+              }
+              <button type="button" class="btn-outline-dark" data-open-course="${course.id}">Chapters &amp; Quiz</button>
+            </div>
+            <span class="muted-note">${course.modules.length} ch &middot; ${(course.quiz || []).length}Q</span>
           </div>
         </article>
       `;
     })
     .join("");
 
+  grid.querySelectorAll("[data-open-course]").forEach((btn) => {
+    btn.addEventListener("click", () => {
+      const course = allCourses.find((c) => String(c.id) === String(btn.dataset.openCourse));
+      if (course) {
+        openCurriculumModal({ type: "COURSE", item: course });
+      }
+    });
+  });
+
   grid.querySelectorAll("[data-enroll-id]").forEach((btn) => {
     btn.addEventListener("click", async () => {
-      if (!currentUser || !["STUDENT", "INTERN"].includes(currentUser.role)) {
-        showToast("Sign in as a Student (or click Demo Student above) to enroll.", true);
+      if (!currentUser) {
+        showToast("Sign in to enroll. Redirecting to login...", true);
+        setTimeout(() => window.location.assign("login.html?redirect=academy.html"), 700);
         return;
       }
       try {
         await api(`/api/courses/${btn.dataset.enrollId}/enroll`, { method: "POST" });
-        showToast("Enrolled! Track lessons and submit assignments in the Student Portal.");
+        showToast("Enrolled! Track lessons and submit assignments in your portal.");
         await syncEnrollments();
         renderCatalog();
       } catch (err) {
