@@ -209,19 +209,3 @@ button, a { -webkit-tap-highlight-color: transparent; }
   *, *::before, *::after { scroll-behavior: auto !important; animation-duration: .01ms !important; animation-iteration-count: 1 !important; transition-duration: .01ms !important; }
   .reveal { opacity: 1; transform: none; }
 }
-
-@media (pointer: fine) and (prefers-reduced-motion: no-preference) {
-  body.has-custom-cursor,
-  body.has-custom-cursor a,
-  body.has-custom-cursor button,
-  body.has-custom-cursor summary,
-  body.has-custom-cursor [role="button"] { cursor: none !important; }
-  .custom-cursor { position: fixed; z-index: 9999; top: 0; left: 0; width: 56px; height: 100px; opacity: 0; pointer-events: none; filter: drop-shadow(0 0 3px rgb(55 245 214 / 90%)) drop-shadow(0 0 9px rgb(55 245 214 / 60%)) drop-shadow(0 0 19px rgb(196 255 125 / 38%)); transform: translate3d(0, 0, 0); will-change: transform; transition: opacity .12s ease, filter .18s ease; }
-  .custom-cursor svg { display: block; width: 100%; height: 100%; overflow: visible; }
-  .custom-cursor .cursor-shadow { fill-opacity: .08; }
-  .custom-cursor .cursor-neon { fill: none; }
-  .custom-cursor .cursor-highlight { fill: none; opacity: .9; }
-  .custom-cursor.is-visible { opacity: 1; }
-  .custom-cursor.is-active { filter: drop-shadow(0 0 4px rgb(55 245 214 / 100%)) drop-shadow(0 0 13px rgb(55 245 214 / 80%)) drop-shadow(0 0 25px rgb(196 255 125 / 50%)); }
-  .custom-cursor.is-pressed svg { transform: scale(.94); transform-origin: top left; }
-}

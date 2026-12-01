@@ -402,6 +402,9 @@
 }
 @media (max-width: 680px) {
   .service-market-grid, .popular-grid, .pricing-cols { grid-template-columns: 1fr; }
+  .pricing-card-head { flex-wrap: wrap; gap: 8px 16px; }
+  .pricing-card-head > div { min-width: 0; flex: 1 1 140px; }
+  .pricing-tag { max-width: 100%; line-height: 1.2; white-space: normal; }
   .builder-row { grid-template-columns: auto 1fr; }
   .qty-control { grid-column: 2; justify-self: start; }
 }
