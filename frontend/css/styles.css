@@ -34,9 +34,16 @@ button, a { -webkit-tap-highlight-color: transparent; }
 .brand-name { font: 800 13px/.95 var(--display); letter-spacing: .06em; text-transform: uppercase; }
 .brand-name span { display: block; margin-top: 5px; font: 700 7px/1 var(--body); letter-spacing: .32em; }
 .primary-nav { display: flex; align-items: center; gap: clamp(22px, 3.1vw, 48px); font-size: 12px; font-weight: 600; }
-.primary-nav > a:not(.nav-cta) { color: rgb(255 254 250 / 80%); transition: color .2s ease; }
-.primary-nav > a:not(.nav-cta):hover { color: var(--acid); }
-.nav-cta { padding: 12px 16px; border: 1px solid rgb(255 255 255 / 45%); transition: background .2s ease, color .2s ease; }
+.primary-nav a, .primary-nav summary { cursor: pointer; }
+.primary-nav > a:not(.nav-cta) { position: relative; color: rgb(255 254 250 / 80%); transition: color .2s ease; }
+.primary-nav > a:not(.nav-cta)::after { position: absolute; right: 0; bottom: -7px; left: 0; height: 1px; background: var(--acid); content: ""; transform: scaleX(0); transform-origin: left; transition: transform .2s ease; }
+.primary-nav > a:not(.nav-cta):hover,
+.primary-nav > a:not(.nav-cta):focus-visible,
+.nav-dropdown summary:hover,
+.nav-dropdown summary:focus-visible { color: var(--acid); }
+.primary-nav > a:not(.nav-cta):hover::after,
+.primary-nav > a:not(.nav-cta):focus-visible::after { transform: scaleX(1); }
+.nav-cta { padding: 12px 16px; border: 1px solid rgb(255 255 255 / 45%); cursor: pointer; transition: background .2s ease, color .2s ease; }
 .nav-cta span { padding-left: 12px; color: var(--acid); }
 .nav-cta:hover { color: var(--forest); background: var(--acid); border-color: var(--acid); }
 .nav-cta:hover span { color: var(--forest); }
