@@ -1,20 +1,36 @@
-import nodemailer from "nodemailer";
+export function getResendConfig(env = process.env) {
+  const apiKey = env.RESEND_API_KEY || env.Resend_api_key || env.resend_api_key;
+  const from = env.RESEND_FROM || env.Resend_from || env.resend_from;
+  const domain = env.RESEND_EMAIL_DOMAIN || env.Resend_email_domain || env.resend_email_domain;
+
+  return {
+    apiKey,
+    from: from || (domain ? `LAST ONE STUDIO <hello@${domain}>` : "")
+  };
+}
+
+export function isResendConfigured(env = process.env) {
+  const { apiKey, from } = getResendConfig(env);
+  return Boolean(apiKey && from);
+}
 
 export async function sendAuthEmail({ to, subject, text }) {
-  const host = process.env.SMTP_HOST;
-  const user = process.env.SMTP_USER;
-  const password = process.env.SMTP_PASSWORD;
-  const from = process.env.SMTP_FROM;
-  if (!host || !user || !password || !from) {
-    throw new Error("SMTP_HOST, SMTP_USER, SMTP_PASSWORD, and SMTP_FROM must be configured.");
+  const { apiKey, from } = getResendConfig();
+  if (!apiKey || !from) {
+    throw new Error("Configure a Resend API key and either RESEND_FROM or RESEND_EMAIL_DOMAIN.");
   }
 
-  const port = Number(process.env.SMTP_PORT || 587);
-  const transport = nodemailer.createTransport({
-    host,
-    port,
-    secure: port === 465,
-    auth: { user, pass: password }
+  const response = await fetch("https://api.resend.com/emails", {
+    method: "POST",
+    headers: {
+      Authorization: `Bearer ${apiKey}`,
+      "Content-Type": "application/json"
+    },
+    body: JSON.stringify({ from, to, subject, text }),
+    signal: AbortSignal.timeout(10_000)
   });
-  await transport.sendMail({ from, to, subject, text });
+
+  if (!response.ok) {
+    throw new Error(`Resend email request failed (${response.status} ${response.statusText}).`);
+  }
 }

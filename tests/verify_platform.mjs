@@ -3,9 +3,67 @@ import fs from "node:fs";
 import path from "node:path";
 import test from "node:test";
 import { createAppServer } from "../backend/server.js";
+import { getResendConfig, isResendConfigured, sendAuthEmail } from "../backend/src/mailer.js";
 import { getSupabaseSslConfig } from "../backend/src/postgres.js";
 
 process.env.APP_SECRET = "unit-test-app-secret-with-at-least-32-chars";
+
+test("Resend mailer sends email through its authenticated API and reports failures", async () => {
+  const previousApiKey = process.env.RESEND_API_KEY;
+  const previousFrom = process.env.RESEND_FROM;
+  const previousFetch = globalThis.fetch;
+  let request;
+
+  process.env.RESEND_API_KEY = "re_test_key";
+  process.env.RESEND_FROM = "Studio <hello@example.com>";
+  globalThis.fetch = async (url, options) => {
+    request = { url, ...options };
+    return new Response(null, { status: 200 });
+  };
+
+  try {
+    const lowercaseConfig = {
+      Resend_api_key: "re_lowercase_test_key",
+      resend_email_domain: "example.com"
+    };
+    assert.deepEqual(getResendConfig(lowercaseConfig), {
+      apiKey: "re_lowercase_test_key",
+      from: "LAST ONE STUDIO <hello@example.com>"
+    });
+    assert.equal(isResendConfigured(lowercaseConfig), true);
+
+    await sendAuthEmail({
+      to: "person@example.com",
+      subject: "Verify your account",
+      text: "Your code is 123456."
+    });
+
+    assert.equal(request.url, "https://api.resend.com/emails");
+    assert.equal(request.method, "POST");
+    assert.equal(request.headers.Authorization, "Bearer re_test_key");
+    assert.deepEqual(JSON.parse(request.body), {
+      from: "Studio <hello@example.com>",
+      to: "person@example.com",
+      subject: "Verify your account",
+      text: "Your code is 123456."
+    });
+
+    globalThis.fetch = async () => new Response(null, {
+      status: 401,
+      statusText: "Unauthorized"
+    });
+    await assert.rejects(
+      sendAuthEmail({ to: "person@example.com", subject: "Test", text: "Test" }),
+      /Resend email request failed \(401 Unauthorized\)/
+    );
+  } finally {
+    globalThis.fetch = previousFetch;
+    if (previousApiKey === undefined) delete process.env.RESEND_API_KEY;
+    else process.env.RESEND_API_KEY = previousApiKey;
+    if (previousFrom === undefined) delete process.env.RESEND_FROM;
+    else process.env.RESEND_FROM = previousFrom;
+  }
+});
 
 test("Supabase SSL mode requires encryption and supports verified TLS with a CA", () => {
   assert.deepEqual(getSupabaseSslConfig({ SUPABASE_SSL_MODE: "require" }), {

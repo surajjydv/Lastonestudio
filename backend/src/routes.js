@@ -18,6 +18,7 @@ import {
   SERVICE_ITEMS
 } from "../../frontend/js/service-catalog.js";
 import { sendEmailOtp, verifyEmailOtp } from "./auth-services.js";
+import { isResendConfigured } from "./mailer.js";
 
 const rateBuckets = new Map();
 const RATE_WINDOW_MS = 60_000;
@@ -118,10 +119,7 @@ function googleOAuthConfigured() {
 
 function emailOtpConfigured() {
   return Boolean(
-    process.env.SMTP_HOST &&
-    process.env.SMTP_USER &&
-    process.env.SMTP_PASSWORD &&
-    process.env.SMTP_FROM &&
+    isResendConfigured() &&
     process.env.APP_SECRET?.length >= 32
   );
 }

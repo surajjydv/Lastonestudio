@@ -58,7 +58,7 @@ npm test
 
 The backend connects to Supabase Postgres with `SUPABASE_DB_URL` from `.env.example`; use the Transaction Pooler connection string for Vercel. The Supabase publishable and secret API keys are not used by this direct PostgreSQL connection. Keep the database password and all other credentials in `.env` locally or in the deployment platform's environment settings—never in frontend code or Git.
 
-For local setup, copy `.env.example` to `.env` and replace the database URL with the complete connection string from Supabase Dashboard > Connect. `SUPABASE_SSL_MODE=require` encrypts the connection without verifying the server certificate; use `verify-full` with the project CA certificate for certificate validation. The sample file contains placeholders only; `.env` is git-ignored. The backend applies `supabase/schema.sql` on startup. To preserve existing local records, before the first app start run `npm run migrate:supabase` once against an empty Supabase database; this copies SQLite data without deleting the local database. Custom signup verification and password-reset OTP require SMTP settings and an `APP_SECRET` with at least 32 characters. Google sign-in requires a Google OAuth client ID and secret, with an authorized callback URL matching `GOOGLE_REDIRECT_URI` (for example, `https://your-domain/api/auth/google/callback`).
+For local setup, copy `.env.example` to `.env` and replace the database URL with the complete connection string from Supabase Dashboard > Connect. `SUPABASE_SSL_MODE=require` encrypts the connection without verifying the server certificate; use `verify-full` with the project CA certificate for certificate validation. The sample file contains placeholders only; `.env` is git-ignored. The backend applies `supabase/schema.sql` on startup. To preserve existing local records, before the first app start run `npm run migrate:supabase` once against an empty Supabase database; this copies SQLite data without deleting the local database. Custom signup verification and password-reset OTP use Resend: configure `RESEND_API_KEY`, either a verified sender address in `RESEND_FROM` or a verified `RESEND_EMAIL_DOMAIN` (which uses `hello@<domain>`), and an `APP_SECRET` with at least 32 characters. Keep the Resend API key server-side in `.env` or your deployment environment. Google sign-in requires a Google OAuth client ID and secret, with an authorized callback URL matching `GOOGLE_REDIRECT_URI` (for example, `https://your-domain/api/auth/google/callback`).
 
 ## Usage
 
@@ -74,7 +74,7 @@ For local setup, copy `.env.example` to `.env` and replace the database URL with
    - `OWNER_BOOTSTRAP_EMAIL` and `OWNER_BOOTSTRAP_PASSWORD` (min 12 chars in production; bootstraps the first `OWNER` account on startup if none exists)
    - `OWNER_BOOTSTRAP_NAME` (optional display name for the initial owner)
    - `SUPABASE_DB_URL` (Supabase Transaction Pooler URL; required for persistent Vercel deployments)
-   - `APP_SECRET`, SMTP settings, and Google OAuth settings as needed for custom auth
+   - `APP_SECRET`, `RESEND_API_KEY`, `RESEND_FROM` or `RESEND_EMAIL_DOMAIN`, and Google OAuth settings as needed for custom auth
    - `APP_BASE_URL` and `GOOGLE_REDIRECT_URI` set to the production HTTPS domain
    - `PORT=3000`, `HOST=0.0.0.0` for standalone Node hosting
    - `RATE_LIMIT_MAX=30` (optional per-IP limit per minute on auth and submission endpoints)
