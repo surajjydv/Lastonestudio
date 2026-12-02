@@ -1,5 +1,26 @@
 const menuButton = document.querySelector(".menu-toggle");
 const navigation = document.querySelector(".primary-nav");
+const siteHeader = document.querySelector(".site-header");
+
+if (siteHeader) {
+  const marquee = document.createElement("div");
+  marquee.className = "site-marquee";
+  marquee.setAttribute("aria-hidden", "true");
+  marquee.innerHTML = `
+    <div class="site-marquee-track">
+      ${Array.from({ length: 2 }, () => `
+        <div class="site-marquee-group">
+          <span>FILM PRODUCTION</span><b>✳</b>
+          <span>COMMERCIALS</span><b>✳</b>
+          <span>VIDEO EDITING</span><b>✳</b>
+          <span>PHOTOGRAPHY</span><b>✳</b>
+          <span>DIGITAL CREATIVE</span><b>✳</b>
+        </div>
+      `).join("")}
+    </div>
+  `;
+  siteHeader.before(marquee);
+}
 
 if (menuButton && navigation) {
   const header = menuButton.closest(".site-header");
