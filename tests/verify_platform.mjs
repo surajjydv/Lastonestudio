@@ -154,6 +154,7 @@ test("Static pages serve 200 and internal files are blocked", async (t) => {
     "/css/production-pages.css",
     "/portal.css",
     "/css/portal.css",
+    "/css/auth-page.css",
     "/marketplace.css",
     "/css/marketplace.css",
     "/script.js",
@@ -180,6 +181,11 @@ test("Static pages serve 200 and internal files are blocked", async (t) => {
     const r = await req(baseUrl, file);
     assert.equal(r.status, 200, `Expected 200 for ${file}, got ${r.status}`);
   }
+
+  const loginPage = await req(baseUrl, "/login.html");
+  assert.match(loginPage.text, /class="auth-only-page"/);
+  assert.match(loginPage.text, /id="auth-forms-mount"/);
+  assert.doesNotMatch(loginPage.text, /class="site-header"|class="site-footer"|class="portal-hero"/);
 
   for (const blocked of [
     "/backend/server.js",

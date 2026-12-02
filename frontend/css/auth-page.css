@@ -1,0 +1,103 @@
+.auth-only-page {
+  min-height: 100vh;
+  color: var(--white);
+  background:
+    radial-gradient(ellipse at 50% 0, rgb(44 65 54 / 72%), transparent 58%),
+    var(--forest);
+}
+
+.auth-only-main {
+  min-height: 100vh;
+  display: grid;
+  align-content: center;
+  padding: clamp(28px, 5vw, 56px) 20px;
+}
+
+.auth-only-shell {
+  width: min(100%, 980px);
+  margin-inline: auto;
+}
+
+.auth-only-brand {
+  width: fit-content;
+  margin: 0 auto 30px;
+  color: var(--white);
+}
+
+.auth-only-heading {
+  margin-bottom: 28px;
+  text-align: center;
+}
+
+.auth-only-heading .eyebrow {
+  justify-content: center;
+  margin: 0 0 8px;
+  color: var(--acid);
+}
+
+.auth-only-heading h1 {
+  margin: 0;
+  font: 600 clamp(30px, 5vw, 46px)/1.1 var(--display);
+}
+
+.auth-only-shell .auth-strip {
+  margin-bottom: 20px;
+}
+
+.auth-only-shell .auth-panel {
+  gap: 16px;
+  margin-bottom: 20px;
+}
+
+.auth-only-shell .portal-card {
+  color: var(--ink);
+}
+
+.auth-only-shell .portal-card-dark {
+  color: var(--white);
+}
+
+.auth-only-shell #email-verification-panel,
+.auth-only-shell #password-reset-panel,
+.auth-only-shell #signed-in-mount > .portal-card {
+  width: min(100%, 560px);
+  margin-inline: auto;
+}
+
+.auth-only-home {
+  display: block;
+  width: fit-content;
+  margin: 24px auto 0;
+  color: #b6c0b7;
+  font-size: 11px;
+  transition: color .2s ease;
+}
+
+.auth-only-home:hover,
+.auth-only-home:focus-visible {
+  color: var(--acid);
+}
+
+@media (max-width: 680px) {
+  .auth-only-main {
+    align-content: start;
+    padding: 28px 16px;
+  }
+
+  .auth-only-brand {
+    margin-bottom: 24px;
+  }
+
+  .auth-only-heading {
+    margin-bottom: 20px;
+  }
+
+  .auth-only-shell .auth-strip {
+    padding: 14px;
+  }
+
+  .auth-only-shell .portal-card,
+  .auth-only-shell .portal-card-dark {
+    padding: 18px;
+  }
+}
