@@ -1,7 +1,7 @@
 import fs from "node:fs";
 import path from "node:path";
 import { DatabaseSync } from "node:sqlite";
-import { hashPassword } from "./auth.js";
+import { demoEnabled, hashPassword } from "./auth.js";
 import { createPostgresDatabase } from "./postgres.js";
 
 export const WORKFLOW_STAGES = [
@@ -75,10 +75,16 @@ export function getDefaultDbPath() {
 export async function initDatabase(dbPath = getDefaultDbPath()) {
   if (dbPath !== ":memory:" && process.env.SUPABASE_DB_URL) {
     const db = await createPostgresDatabase(process.env.SUPABASE_DB_URL);
-    await seedCatalogAndDemoData(db);
-    await bootstrapOwnerFromEnv(db);
-    return db;
+    try {
+      await seedCatalogAndDemoData(db);
+      await bootstrapOwnerFromEnv(db);
+      return db;
+    } catch (error) {
+      await db.close();
+      throw error;
+    }
   }
+  if (process.env.VERCEL && dbPath !== ":memory:") throw new Error("Vercel requires SUPABASE_DB_URL.");
 
   if (dbPath !== ":memory:") {
     fs.mkdirSync(path.dirname(dbPath), { recursive: true });
@@ -339,13 +345,14 @@ async function bootstrapOwnerFromEnv(db) {
   if (existingEmail) return;
 
   const now = new Date().toISOString();
+  const passwordHash = await hashPassword(password);
   await withTransaction(db, async () => {
     const res = await db
       .prepare(
         `INSERT INTO users (name, email, password_hash, role, skills_json, availability_hours, portfolio_url, created_at)
          VALUES (?, ?, ?, 'OWNER', '["Studio Leadership"]', 40, '', ?)`
       )
-      .run(name, email, hashPassword(password), now);
+      .run(name, email, passwordHash, now);
     await recordAuditEvent(db, {
       actorUserId: Number(res.lastInsertRowid),
       actorRole: "OWNER",
@@ -397,12 +404,10 @@ async function seedCatalogAndDemoData(db) {
     }
   }
 
-  const isProd = process.env.NODE_ENV === "production";
-  const allowDemoSeed = !isProd || process.env.SEED_DEMO_DATA === "true";
   const userCount = (await db.prepare("SELECT COUNT(*) AS count FROM users").get()).count;
-  if (userCount === 0 && allowDemoSeed) {
+  if (userCount === 0 && demoEnabled()) {
     const now = new Date().toISOString();
-    const demoPass = hashPassword("LastOneDemo!2026");
+    const demoPass = await hashPassword("LastOneDemo!2026");
     const insertUser = db.prepare(
       `INSERT INTO users (name, email, password_hash, role, skills_json, availability_hours, portfolio_url, created_at)
        VALUES (?, ?, ?, ?, ?, ?, ?, ?)`

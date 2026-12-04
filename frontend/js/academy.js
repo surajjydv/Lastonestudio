@@ -5,7 +5,7 @@ let demoEnabled = false;
 let allCourses = [];
 let activeCategory = "ALL";
 let activeAccess = "ALL";
-let enrolledCourseIds = new Set();
+let catalogRequest = 0;
 
 async function init() {
   const ctx = await getAuthContext();
@@ -13,9 +13,6 @@ async function init() {
   demoEnabled = ctx.demoEnabled;
   renderStrip();
   await loadCourses();
-  await syncEnrollments();
-  renderFilters();
-  renderCatalog();
 }
 
 function renderStrip() {
@@ -25,31 +22,25 @@ function renderStrip() {
     onAuthChange: async (user) => {
       currentUser = user;
       renderStrip();
-      await syncEnrollments();
-      renderCatalog();
+      document.querySelector("#curriculum-backdrop")?.remove();
+      await loadCourses();
     }
   });
 }
 
 async function loadCourses() {
+  const request = ++catalogRequest;
+  allCourses = [];
+  renderCatalog();
   try {
     const data = await api("/api/courses");
+    if (request !== catalogRequest) return;
     allCourses = data.courses || [];
+    renderFilters();
+    renderCatalog();
   } catch (err) {
+    if (request !== catalogRequest) return;
     document.querySelector("#course-catalog-grid").innerHTML = `<div class="portal-card"><p>${esc(err.message)}</p></div>`;
-  }
-}
-
-async function syncEnrollments() {
-  enrolledCourseIds = new Set();
-  if (!currentUser || !["STUDENT", "INTERN", "PROFESSIONAL"].includes(currentUser.role)) return;
-  try {
-    const dash = await api("/api/student/dashboard");
-    for (const enr of dash.enrollments || []) {
-      enrolledCourseIds.add(enr.courseId);
-    }
-  } catch {
-    // Ignore if unavailable
   }
 }
 
@@ -102,8 +93,9 @@ function renderCatalog() {
 
   grid.innerHTML = filtered
     .map((course, idx) => {
-      const isEnrolled = enrolledCourseIds.has(course.id);
-      const isFree = course.accessType === "FREE" || Number(course.priceInr || 0) === 0;
+      const isEnrolled = course.enrolled;
+      const isFree = course.accessType === "FREE";
+      const hasLessons = isFree || isEnrolled;
       const badgeHtml = isFree
         ? `<span class="status-badge acid">FREE FOR ALL</span>`
         : `<span class="status-badge dark">${esc(course.priceLabel || `₹${course.priceInr}`)}</span>`;
@@ -117,21 +109,24 @@ function renderCatalog() {
             </div>
             <div style="margin-top:10px">${badgeHtml}</div>
             <h3>${esc(course.title)}</h3>
-            <p><strong>Practical Brief:</strong> ${esc(course.assignmentPrompt)}</p>
+            ${hasLessons ? `<p><strong>Practical Brief:</strong> ${esc(course.assignmentPrompt)}</p>
             <ol class="module-list">
               ${course.modules.map((m) => `<li>${esc(m)}</li>`).join("")}
-            </ol>
+            </ol>` : "<p>Lessons are available to enrolled learners.</p>"}
           </div>
           <div class="catalog-actions">
             <div class="inline-actions" style="margin:0">
               ${
-                isEnrolled
-                  ? `<a class="btn-acid" href="student-portal.html">Continue &rarr;</a>`
-                  : `<button type="button" class="${isFree ? "btn-acid" : "btn-dark"}" data-enroll-id="${course.id}">${isFree ? "Enroll Free" : `Enroll (${esc(course.priceLabel)})`}</button>`
+                isEnrolled && ["STUDENT", "INTERN", "PROFESSIONAL"].includes(currentUser?.role)
+                  ? '<a class="btn-acid" href="student-portal.html">Continue &rarr;</a>'
+                  : isFree && !isEnrolled
+                  ? `<button type="button" class="btn-acid" data-enroll-id="${course.id}">Enroll Free</button>`
+                  : ""
               }
-              <button type="button" class="btn-outline-dark" data-open-course="${course.id}">Chapters &amp; Quiz</button>
+              ${hasLessons ? `<button type="button" class="btn-outline-dark" data-open-course="${course.id}">Chapters &amp; Quiz</button>` :
+                !currentUser ? '<a class="btn-outline-dark" href="login.html?redirect=academy.html">Sign in to access lessons</a>' : ""}
             </div>
-            <span class="muted-note">${course.modules.length} ch &middot; ${(course.quiz || []).length}Q</span>
+            ${hasLessons ? `<span class="muted-note">${course.modules.length} ch &middot; ${course.quiz.length}Q</span>` : ""}
           </div>
         </article>
       `;
@@ -157,8 +152,7 @@ function renderCatalog() {
       try {
         await api(`/api/courses/${btn.dataset.enrollId}/enroll`, { method: "POST" });
         showToast("Enrolled! Track lessons and submit assignments in your portal.");
-        await syncEnrollments();
-        renderCatalog();
+        await loadCourses();
       } catch (err) {
         showToast(err.message, true);
       }

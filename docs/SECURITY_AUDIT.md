@@ -1,10 +1,10 @@
 # LAST ONE STUDIO — Security & Architecture Audit
 
 ## 1. Authentication & Session Security
-- **Password Hashing**: `crypto.scryptSync` with 16-byte random salt and `crypto.timingSafeEqual` verification (`backend/src/auth.js`).
-- **Sessions**: 32-byte cryptographically random tokens stored in `sessions` with 7-day TTL (`expires_at`). Sessions rotate on login/register (`invalidateRequestSession`), invalidate on logout (`POST /api/auth/logout`), and expired sessions are purged on server startup (`cleanupExpiredSessions`).
-- **Cookies**: `HttpOnly; SameSite=Lax`; `; Secure` is added automatically when `NODE_ENV=production` or `COOKIE_SECURE=true`.
-- **Production Demo Guard**: `POST /api/auth/demo` returns `403 Forbidden` when `NODE_ENV=production`. `/api/auth/me` returns `demoEnabled: false` in production so demo login buttons are not rendered. `OWNER` has no demo login option.
+- **Password Hashing**: asynchronous `crypto.scrypt` with a random 16-byte salt and `crypto.timingSafeEqual` verification (`backend/src/auth.js`). Malformed stored hashes fail closed.
+- **Sessions**: 32-byte cryptographically random bearer tokens are SHA-256 hashed before storage. Tokens are returned through HttpOnly cookies and are not included in JSON responses. Sessions rotate on login/register, invalidate on logout, and expired sessions are purged on startup.
+- **Cookies**: `HttpOnly; SameSite=Lax`; `Secure` is enabled for production, Vercel, or `COOKIE_SECURE=true`.
+- **Demo Guard**: local SQLite preview enables demo seed/auth by default and supports `SEED_DEMO_DATA=false` to disable it. Production, Vercel, and Supabase deployments disable demo seed/auth and reject `.lastonestudio.demo` accounts.
 - **First-Owner Bootstrap**: Configured exclusively via `OWNER_BOOTSTRAP_EMAIL`, `OWNER_BOOTSTRAP_PASSWORD` (min 12 chars in production), and optional `OWNER_BOOTSTRAP_NAME`. Never hardcoded.
 
 ## 2. Role-Based Access Control (RBAC)
@@ -19,16 +19,18 @@ Enforced server-side via `backend/src/permissions.js` (`hasPermission`, `canAssi
 | **CLIENT / STUDENT / INTERN / PROFESSIONAL** | Isolated to own enquiries/projects/courses/tasks; `STUDENT` and `INTERN` are blocked (`403`) from `PROFESSIONAL` project assignments. |
 
 ## 3. Transport, Input & File Security
-- **CSRF**: `SameSite=Lax` cookies plus `Origin` vs `Host` verification (`isSameOriginRequest`) rejecting cross-origin state-changing requests (`403`).
+- **CSRF**: `SameSite=Lax` cookies plus strict `Origin`/`APP_BASE_URL` and `Sec-Fetch-Site` checks for state-changing requests (`403`).
 - **Rate Limiting**: Per-IP sliding-window limiter on `/api/auth/login`, `/api/auth/register`, `/api/enquiries`, and `/api/internships/apply` (`429`, configurable via `RATE_LIMIT_MAX`).
 - **Static Server**: Serves only `frontend/`, maps the existing top-level CSS and JavaScript URLs to `frontend/css/` and `frontend/js/`, and applies a case-insensitive blocklist (`/backend/`, `/src/`, `/data/`, `/tests/`, `/docs/`, `/server.js`, `/package.json`, `/memory.md`, `/readme.md`). Dotfiles (`/.`) are blocked, URI decoding errors return `400`, and resolved paths are checked against the frontend root.
-- **Security Headers**: `X-Content-Type-Options: nosniff`, `X-Frame-Options: DENY`, `Referrer-Policy: strict-origin-when-cross-origin`.
+- **Security Headers**: CSP, `X-Content-Type-Options: nosniff`, `X-Frame-Options: DENY`, and `Referrer-Policy: strict-origin-when-cross-origin`.
 - **SQLi / XSS**: Parameterized SQLite queries throughout; `http:`/`https:` URL validation; `esc()` escaping in portal UIs and `textContent` error rendering in `script.js`.
 
 ## 4. Database, Audit & Backup
 - **Integrity**: Foreign keys enabled, `WAL` journal mode + `busy_timeout = 5000` for file-backed SQLite, and `withTransaction` wrapping multi-statement mutations.
 - **Audit Trail**: `audit_events` table logs `OWNER_BOOTSTRAP`, `USER_CREATED_BY_STAFF`, `USER_ROLE_CHANGED`, `SETTINGS_UPDATED`, `ENQUIRY_QUOTED`, `ENQUIRY_APPROVED`, `ENQUIRY_CONVERTED`, `PROJECT_MENTOR_ASSIGNED`, `PROJECT_STAGE_CHANGED`, `TASK_ASSIGNED`, `DELIVERABLE_SUBMITTED`, `DELIVERABLE_REVIEWED`, `ENROLLMENT_EVALUATED`, and `INTERNSHIP_SCREENED`.
-- **Production Seed Guard**: Demo users and sample projects only seed when `NODE_ENV !== "production"`.
+- **Production Seed Guard**: Demo users and sample projects only seed in local SQLite preview mode. Vercel requires `SUPABASE_DB_URL` and fails closed instead of using ephemeral SQLite.
+- **Supabase access controls**: startup schema enables RLS on all application tables and revokes table and sequence privileges from `PUBLIC`, `anon`, `authenticated`, and `service_role`. The backend uses the direct database owner connection.
+- **Paid Academy access**: paid course chapters, assignments, and quizzes are returned only for existing enrollments. Paid self-enrollment is rejected until a payment/entitlement flow exists. Free course material remains available as configured.
 - **Backup**: Schedule `sqlite3 data/lastone.db ".backup /backups/lastone-$(date +%F).db"`.
 
 ## 5. File Storage Limitations

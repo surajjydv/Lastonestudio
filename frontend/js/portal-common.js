@@ -149,7 +149,7 @@ export function renderAuthForms(container, { defaultRole = "STUDENT", onAuthChan
           </div>
           <div class="portal-form-row">
             <div class="portal-field"><label for="reg-email">Email</label><input id="reg-email" name="email" type="email" required /></div>
-            <div class="portal-field"><label for="reg-pass">Password (min 6)</label><input id="reg-pass" name="password" type="password" minlength="6" required /></div>
+            <div class="portal-field"><label for="reg-pass">Password (min 8)</label><input id="reg-pass" name="password" type="password" minlength="8" maxlength="200" required /></div>
           </div>
           <div class="portal-field"><label for="reg-skills">Skills (comma-separated, optional)</label><input id="reg-skills" name="skills" type="text" placeholder="Video Editing, Photography, Meta Ads" /></div>
           <button class="btn-acid" type="submit">Create account &rarr;</button>

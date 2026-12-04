@@ -42,6 +42,7 @@ const BLOCKED_PREFIXES = [
 ];
 
 const SECURITY_HEADERS = {
+  "Content-Security-Policy": "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com; img-src 'self' data: https://images.unsplash.com; media-src 'self' https://commondatastorage.googleapis.com; connect-src 'self'; object-src 'none'; base-uri 'none'; frame-ancestors 'none'; form-action 'self'",
   "X-Content-Type-Options": "nosniff",
   "X-Frame-Options": "DENY",
   "Referrer-Policy": "strict-origin-when-cross-origin"
@@ -82,7 +83,7 @@ export async function createAppServer({ dbPath = process.env.DB_PATH, mailer = s
 
     if (
       lowerPath.includes("\0") ||
-      lowerPath.includes("/.") ||
+      lowerPath.includes("/.") || lowerPath.includes("\\") || lowerPath.includes(":") ||
       BLOCKED_PREFIXES.some((prefix) => lowerPath === prefix || lowerPath.startsWith(prefix))
     ) {
       res.writeHead(404, { "Content-Type": "text/plain; charset=utf-8", ...SECURITY_HEADERS });
@@ -95,7 +96,7 @@ export async function createAppServer({ dbPath = process.env.DB_PATH, mailer = s
         ? `/${extension.slice(1)}${safePath}`
         : safePath;
     const resolved = path.resolve(FRONTEND_DIR, `.${assetPath}`);
-    if (!resolved.toLowerCase().startsWith(FRONTEND_PREFIX.toLowerCase())) {
+    if (!resolved.startsWith(FRONTEND_PREFIX)) {
       res.writeHead(403, { "Content-Type": "text/plain; charset=utf-8", ...SECURITY_HEADERS });
       return res.end("Forbidden");
     }
@@ -111,7 +112,7 @@ export async function createAppServer({ dbPath = process.env.DB_PATH, mailer = s
         ...SECURITY_HEADERS
       });
       if (req.method === "HEAD") return res.end();
-      fs.createReadStream(resolved).pipe(res);
+      fs.createReadStream(resolved).on("error", () => res.destroy()).pipe(res);
     });
   });
 

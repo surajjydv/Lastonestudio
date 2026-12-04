@@ -176,3 +176,32 @@ CREATE TABLE IF NOT EXISTS quiz_attempts (
   passed INTEGER NOT NULL DEFAULT 0,
   created_at TEXT NOT NULL
 );
+
+-- Only the backend table owner uses these objects. Apply to existing installations too.
+ALTER DEFAULT PRIVILEGES IN SCHEMA public REVOKE ALL ON TABLES FROM PUBLIC, anon, authenticated, service_role;
+ALTER DEFAULT PRIVILEGES IN SCHEMA public REVOKE ALL ON SEQUENCES FROM PUBLIC, anon, authenticated, service_role;
+
+DO $security$
+DECLARE
+  table_name text;
+  sequence_name text;
+  grantees text;
+BEGIN
+  SELECT 'PUBLIC' || coalesce(', ' || string_agg(quote_ident(rolname), ', '), '')
+    INTO grantees FROM pg_roles WHERE rolname IN ('anon', 'authenticated', 'service_role');
+  FOREACH table_name IN ARRAY ARRAY[
+    'users', 'sessions', 'courses', 'enrollments', 'internship_tracks',
+    'internship_applications', 'enquiries', 'projects', 'tasks', 'audit_events',
+    'platform_settings', 'email_otps', 'google_oauth_states', 'quiz_attempts'
+  ] LOOP
+    EXECUTE format('ALTER TABLE public.%I ENABLE ROW LEVEL SECURITY', table_name);
+    EXECUTE format('REVOKE ALL ON TABLE public.%I FROM %s', table_name, grantees);
+    IF table_name NOT IN ('sessions', 'platform_settings', 'google_oauth_states') THEN
+      sequence_name := pg_get_serial_sequence(format('public.%I', table_name), 'id');
+      IF sequence_name IS NOT NULL THEN
+        EXECUTE format('REVOKE ALL ON SEQUENCE %s FROM %s', sequence_name, grantees);
+      END IF;
+    END IF;
+  END LOOP;
+END
+$security$;

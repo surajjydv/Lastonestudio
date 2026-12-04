@@ -56,7 +56,7 @@ function normalizeRow(row) {
 }
 
 export function getSupabaseSslConfig(env = process.env) {
-  const mode = env.SUPABASE_SSL_MODE || "require";
+  const mode = env.SUPABASE_SSL_MODE || "verify-full";
   if (mode !== "require" && mode !== "verify-full") {
     throw new Error("SUPABASE_SSL_MODE must be either 'require' or 'verify-full'.");
   }
@@ -82,8 +82,9 @@ export async function createPostgresDatabase(connectionString) {
   }
 
   const parsedConnectionString = new URL(connectionString);
-  parsedConnectionString.searchParams.delete("sslmode");
-  parsedConnectionString.searchParams.delete("sslrootcert");
+  for (const key of [...parsedConnectionString.searchParams.keys()]) {
+    if (key.startsWith("ssl") || key === "uselibpqcompat") parsedConnectionString.searchParams.delete(key);
+  }
   const pool = new Pool({
     connectionString: parsedConnectionString.toString(),
     ssl: getSupabaseSslConfig(),

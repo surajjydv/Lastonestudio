@@ -1,37 +1,42 @@
 import crypto from "node:crypto";
+import { withTransaction } from "./db.js";
 
 const OTP_LIFETIME_MS = 10 * 60 * 1000;
 const OTP_WINDOW_MS = 15 * 60 * 1000;
 const OTP_MAX_PER_WINDOW = 3;
 const OTP_MAX_ATTEMPTS = 5;
 
-function hashOtp(code) {
+function hashOtp(email, purpose, code) {
   const secret = process.env.APP_SECRET;
-  if (!secret || secret.length < 32) {
+  if (!secret || secret.length < 32 || secret.startsWith("<")) {
     throw new Error("APP_SECRET must contain at least 32 characters to use email verification.");
   }
-  return crypto.createHmac("sha256", secret).update(code).digest("hex");
+  return crypto.createHmac("sha256", secret).update(JSON.stringify([email, purpose, code])).digest("hex");
 }
 
 export async function sendEmailOtp(db, mailer, { email, purpose, payload = {} }) {
   const now = new Date();
-  const recent = await db.prepare(
-    "SELECT COUNT(*) AS count FROM email_otps WHERE email = ? AND purpose = ? AND created_at > ?"
-  ).get(email, purpose, new Date(now.getTime() - OTP_WINDOW_MS).toISOString());
-  if (recent.count >= OTP_MAX_PER_WINDOW) {
-    return { limited: true };
-  }
-
   const code = String(crypto.randomInt(100_000, 1_000_000));
   const createdAt = now.toISOString();
   const expiresAt = new Date(now.getTime() + OTP_LIFETIME_MS).toISOString();
-  await db.prepare(
-    "UPDATE email_otps SET consumed_at = ? WHERE email = ? AND purpose = ? AND consumed_at IS NULL"
-  ).run(createdAt, email, purpose);
-  const inserted = await db.prepare(
-    `INSERT INTO email_otps (email, purpose, code_hash, payload_json, expires_at, created_at)
-     VALUES (?, ?, ?, ?, ?, ?)`
-  ).run(email, purpose, hashOtp(code), JSON.stringify(payload), expiresAt, createdAt);
+  const inserted = await withTransaction(db, async () => {
+    if (db.isPostgres) {
+      await db.prepare("SELECT pg_advisory_xact_lock(hashtext(?), hashtext(?))").get(email, purpose);
+    }
+    const cutoff = new Date(now.getTime() - OTP_WINDOW_MS).toISOString();
+    const recent = await db.prepare(
+      "SELECT COUNT(*) AS count FROM email_otps WHERE email = ? AND purpose = ? AND created_at > ?"
+    ).get(email, purpose, cutoff);
+    if (recent.count >= OTP_MAX_PER_WINDOW) return null;
+    await db.prepare(
+      "UPDATE email_otps SET consumed_at = ?, payload_json = '{}' WHERE email = ? AND purpose = ? AND consumed_at IS NULL"
+    ).run(createdAt, email, purpose);
+    return db.prepare(
+      `INSERT INTO email_otps (email, purpose, code_hash, payload_json, expires_at, created_at)
+       VALUES (?, ?, ?, ?, ?, ?)`
+    ).run(email, purpose, hashOtp(email, purpose, code), JSON.stringify(payload), expiresAt, createdAt);
+  });
+  if (!inserted) return { limited: true };
 
   try {
     await mailer({
@@ -56,15 +61,16 @@ export async function verifyEmailOtp(db, { email, purpose, code }) {
   if (!row) return null;
 
   if (new Date(row.expires_at).getTime() <= Date.now() || row.attempts >= OTP_MAX_ATTEMPTS) {
-    await db.prepare("UPDATE email_otps SET consumed_at = ? WHERE id = ?").run(new Date().toISOString(), row.id);
+    await db.prepare("UPDATE email_otps SET consumed_at = ?, payload_json = '{}' WHERE id = ?").run(new Date().toISOString(), row.id);
     return null;
   }
 
-  const supplied = Buffer.from(hashOtp(code), "hex");
+  const supplied = Buffer.from(hashOtp(email, purpose, code), "hex");
   const expected = Buffer.from(row.code_hash, "hex");
   if (supplied.length !== expected.length || !crypto.timingSafeEqual(supplied, expected)) {
     await db.prepare("UPDATE email_otps SET attempts = attempts + 1 WHERE id = ?").run(row.id);
     return null;
   }
+  await db.prepare("UPDATE email_otps SET consumed_at = ?, payload_json = '{}' WHERE id = ?").run(new Date().toISOString(), row.id);
   return row;
 }

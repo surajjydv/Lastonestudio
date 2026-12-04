@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import crypto from "node:crypto";
 import fs from "node:fs";
 import path from "node:path";
 import test from "node:test";
@@ -7,6 +8,7 @@ import { getResendConfig, isResendConfigured, sendAuthEmail } from "../backend/s
 import { getSupabaseSslConfig } from "../backend/src/postgres.js";
 
 process.env.APP_SECRET = "unit-test-app-secret-with-at-least-32-chars";
+process.env.SEED_DEMO_DATA = "true";
 
 test("Resend mailer sends email through its authenticated API and reports failures", async () => {
   const previousApiKey = process.env.RESEND_API_KEY;
@@ -226,7 +228,21 @@ test("Catalog exposes 24 Academy courses and 12 Internship tracks", async (t) =>
   assert.equal(internRes.json.tracks.length, 12);
 
   // Verify chapters (video + photo) and quiz (no answer leakage) on courses & internships
-  const sampleCourse = coursesRes.json.courses[0];
+  const learner = await req(baseUrl, "/api/auth/demo", { method: "POST", body: { role: "STUDENT" } });
+  const learnerCatalog = await req(baseUrl, "/api/courses", { cookie: learner.cookie });
+  const sampleCourse = learnerCatalog.json.courses.find(c => c.accessType === "PAID" && c.enrolled);
+  assert.ok(sampleCourse);
+  for (const catalog of [coursesRes, await req(baseUrl, "/api/courses", { cookie: clientAuth.cookie })]) {
+    for (const course of catalog.json.courses.filter(c => c.accessType === "PAID")) {
+      for (const field of ["chapters", "quiz", "modules", "assignmentPrompt"]) assert.equal(field in course, false);
+    }
+  }
+  const paidPath = `/api/courses/${sampleCourse.id}`;
+  assert.equal((await req(baseUrl, paidPath + "/enroll", { method: "POST", cookie: clientAuth.cookie })).status, 403);
+  assert.equal((await req(baseUrl, paidPath + "/enroll", { method: "POST", cookie: learner.cookie })).status, 200);
+  assert.equal((await req(baseUrl, paidPath + "/quiz", { method: "POST" })).status, 401);
+  assert.equal((await req(baseUrl, paidPath + "/quiz", { method: "POST", cookie: clientAuth.cookie })).status, 403);
+  assert.ok(freeCourses[0].chapters.length);
   assert.ok(sampleCourse.chapters.length >= 4);
   assert.ok(sampleCourse.chapters[0].videoUrl.startsWith("http"));
   assert.ok(sampleCourse.chapters[0].referencePhotoUrl.startsWith("http"));
@@ -242,7 +258,7 @@ test("Catalog exposes 24 Academy courses and 12 Internship tracks", async (t) =>
 
   const courseQuiz = await req(baseUrl, `/api/courses/${sampleCourse.id}/quiz`, {
     method: "POST",
-    cookie: clientAuth.cookie,
+    cookie: learner.cookie,
     body: { answers: [0, 1, 1] }
   });
   assert.equal(courseQuiz.status, 200);
@@ -285,6 +301,12 @@ test("Custom signup verification and password reset use one-time email codes", a
   });
   assert.equal(verified.status, 201);
   assert.ok(verified.cookie);
+  const stored = db.prepare("SELECT token FROM sessions WHERE user_id = ?").get(verified.json.user.id);
+  const sessionToken = decodeURIComponent(verified.cookie.split("=")[1]);
+  assert.equal(stored.token, "sha256:" + crypto.createHash("sha256").update(sessionToken).digest("hex"));
+  assert.equal((await req(baseUrl, "/api/auth/verify-email", {
+    method: "POST", body: { email: "otp@example.com", code: mailbox["otp@example.com"] }
+  })).status, 400);
 
   const resetRequest = await req(baseUrl, "/api/auth/password-reset/request", {
     method: "POST",
@@ -355,7 +377,8 @@ test("Pathway A & Pathway B operate independently with role-gated evaluation", a
   assert.equal(regStudent.status, 201);
   const studentCookie = regStudent.cookie;
 
-  const enroll = await req(baseUrl, "/api/courses/3/enroll", { method: "POST", cookie: studentCookie });
+  const freeCourse = db.prepare("SELECT id FROM courses WHERE access_type = 'FREE' ORDER BY id LIMIT 1").get();
+  const enroll = await req(baseUrl, `/api/courses/${freeCourse.id}/enroll`, { method: "POST", cookie: studentCookie });
   assert.equal(enroll.status, 201);
 
   const progress = await req(baseUrl, `/api/enrollments/${enroll.json.enrollmentId}/progress`, {

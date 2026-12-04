@@ -58,12 +58,12 @@ npm test
 
 The backend connects to Supabase Postgres with `SUPABASE_DB_URL` from `.env.example`; use the Transaction Pooler connection string for Vercel. The Supabase publishable and secret API keys are not used by this direct PostgreSQL connection. Keep the database password and all other credentials in `.env` locally or in the deployment platform's environment settings—never in frontend code or Git.
 
-For local setup, copy `.env.example` to `.env` and replace the database URL with the complete connection string from Supabase Dashboard > Connect. `SUPABASE_SSL_MODE=require` encrypts the connection without verifying the server certificate; use `verify-full` with the project CA certificate for certificate validation. The sample file contains placeholders only; `.env` is git-ignored. The backend applies `supabase/schema.sql` on startup. To preserve existing local records, before the first app start run `npm run migrate:supabase` once against an empty Supabase database; this copies SQLite data without deleting the local database. Custom signup verification and password-reset OTP use Resend: configure `RESEND_API_KEY`, either a verified sender address in `RESEND_FROM` or a verified `RESEND_EMAIL_DOMAIN` (which uses `hello@<domain>`), and an `APP_SECRET` with at least 32 characters. Keep the Resend API key server-side in `.env` or your deployment environment. Google sign-in requires a Google OAuth client ID and secret, with an authorized callback URL matching `GOOGLE_REDIRECT_URI` (for example, `https://your-domain/api/auth/google/callback`).
+For local setup, copy `.env.example` to `.env` and replace the database URL with the complete connection string from Supabase Dashboard > Connect. `SUPABASE_SSL_MODE=verify-full` is the default and requires the project CA certificate. The sample file contains placeholders only; `.env` is git-ignored. The backend applies `supabase/schema.sql` on startup and revokes direct Data API access to application tables while the backend uses the database owner connection. To preserve existing local records, before the first app start run `npm run migrate:supabase` once against an empty Supabase database; this copies SQLite data without deleting the local database. Custom signup verification and password-reset OTP use Resend: configure `RESEND_API_KEY`, either a verified sender address in `RESEND_FROM` or a verified `RESEND_EMAIL_DOMAIN` (which uses `hello@<domain>`), and an `APP_SECRET` with at least 32 characters. Keep the Resend API key server-side in `.env` or your deployment environment. Google sign-in requires a Google OAuth client ID and secret, with an authorized callback URL matching `GOOGLE_REDIRECT_URI` (for example, `https://your-domain/api/auth/google/callback`).
 
 ## Usage
 
 - **Client Enquiries**: Submit a brief on `/start-project.html` or sign in at `/client-portal.html` (demo button available for quick preview).
-- **Students & Interns**: Browse `/academy.html` or `/internships.html`, then track progress and submit task deliverables in `/student-portal.html`.
+- **Students & Interns**: Browse `/academy.html` or `/internships.html`, then track progress and submit task deliverables in `/student-portal.html`. Paid Academy lessons require an existing enrollment, while free course material remains available as configured.
 - **Producers & Mentors**: Open `/studio-pm.html` to quote enquiries, create projects, assign ranked contributors, review deliverables, and evaluate talent.
 
 ## Deployment
@@ -71,6 +71,7 @@ For local setup, copy `.env.example` to `.env` and replace the database URL with
 1. Provision a Node.js 22.5+ host. Use Supabase Postgres for persistent storage on serverless hosts.
 2. Configure environment variables:
    - `NODE_ENV=production` (disables demo auth/seeding and enables `Secure` cookies)
+   - `SEED_DEMO_DATA=false` when local preview demo accounts should be disabled explicitly
    - `OWNER_BOOTSTRAP_EMAIL` and `OWNER_BOOTSTRAP_PASSWORD` (min 12 chars in production; bootstraps the first `OWNER` account on startup if none exists)
    - `OWNER_BOOTSTRAP_NAME` (optional display name for the initial owner)
    - `SUPABASE_DB_URL` (Supabase Transaction Pooler URL; required for persistent Vercel deployments)

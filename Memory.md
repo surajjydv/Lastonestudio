@@ -12,4 +12,11 @@
 
 ## Verification
 - **Academy & Login**: 24 courses in `backend/src/db.js` with `access_type` (`FREE` | `PAID`) and `price_inr` (7 free courses open to every signed-in user + 17 paid online/hybrid courses in INR); `backend/src/curriculum-data.js` adds 4 chapters (with video + reference photo materials) and server-graded quizzes (`POST /api/courses/:id/quiz`, `POST /api/internships/:id/quiz`, stored in `quiz_attempts`) for all 24 courses and 12 internship tracks; `frontend/js/portal-common.js` renders the interactive Chapters & Quiz modal on `academy.html` and `internships.html`; dedicated `frontend/login.html` + `frontend/js/login.js` handles auth and role-based redirect.
-- **Verification**: `npm test` runs `tests/verify_platform.mjs` (12 tests covering marketplace catalog & booking, 24 courses, login page, email verification, RBAC, security boundaries, and production mode).
+- **Verification**: `npm test` runs `tests/verify_platform.mjs` (14 tests covering marketplace catalog & booking, 24 courses, paid-course access, login page, email verification, RBAC, security boundaries, and production mode).
+
+## Security Hardening
+- **Authentication**: Async scrypt password hashing, hashed session tokens at rest, cookie-only session delivery, strict OTP rate limiting with transactional locking, one-time payload cleanup, and fail-closed malformed hash handling.
+- **Deployment**: Production, Vercel, and Supabase disable demo accounts. Vercel fails closed without `SUPABASE_DB_URL`. Supabase defaults to `verify-full` TLS and applies RLS plus revoked API-role grants to application tables.
+- **Local deployment note**: The current ignored `.env` still uses `SUPABASE_SSL_MODE=require` because no Supabase CA certificate is configured locally. Set `SUPABASE_SSL_MODE=verify-full` with `SUPABASE_CA_CERT` or `SUPABASE_CA_CERT_PATH` before production use.
+- **HTTP & static files**: Added CSP, stricter CSRF origin checks, JSON content-type enforcement, 1 MiB body handling, bounded rate-bucket cleanup, and path traversal hardening.
+- **Academy**: Paid course metadata is public, while chapters, assignments, and quizzes require an existing enrollment. Paid self-enrollment is blocked until entitlements are implemented. Free material remains available.

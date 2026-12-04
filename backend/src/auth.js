@@ -1,28 +1,47 @@
 import crypto from "node:crypto";
+import { promisify } from "node:util";
 
 const SESSION_COOKIE = "los_session";
 const SESSION_TTL_MS = 1000 * 60 * 60 * 24 * 7;
 
-export function hashPassword(password) {
+const scrypt = promisify(crypto.scrypt);
+
+export function demoEnabled() {
+  return process.env.SEED_DEMO_DATA !== "false" && process.env.NODE_ENV !== "production" &&
+    !process.env.VERCEL && !process.env.SUPABASE_DB_URL;
+}
+
+export function accountEnabled(email) {
+  return demoEnabled() || !email.toLowerCase().endsWith("@lastonestudio.demo");
+}
+
+export async function hashPassword(password) {
   const salt = crypto.randomBytes(16).toString("hex");
-  const hash = crypto.scryptSync(password, salt, 64).toString("hex");
+  const hash = (await scrypt(password, salt, 64)).toString("hex");
   return `${salt}:${hash}`;
 }
 
-export function verifyPassword(password, storedHash) {
-  const [salt, original] = String(storedHash || "").split(":");
-  if (!salt || !original) return false;
-  const derived = crypto.scryptSync(password, salt, 64);
-  const target = Buffer.from(original, "hex");
-  if (derived.length !== target.length) return false;
-  return crypto.timingSafeEqual(derived, target);
+export async function verifyPassword(password, storedHash) {
+  try {
+    const [salt, original] = String(storedHash || "").split(":");
+    if (!salt || !original || !/^[a-f0-9]{128}$/i.test(original)) return false;
+    const derived = await scrypt(password, salt, 64);
+    const target = Buffer.from(original, "hex");
+    return derived.length === target.length && crypto.timingSafeEqual(derived, target);
+  } catch {
+    return false;
+  }
+}
+
+function sessionKey(token) {
+  return "sha256:" + crypto.createHash("sha256").update(token).digest("hex");
 }
 
 export async function createSession(db, userId) {
   const token = crypto.randomBytes(32).toString("hex");
   const expiresAt = new Date(Date.now() + SESSION_TTL_MS).toISOString();
   await db.prepare("INSERT INTO sessions (token, user_id, expires_at) VALUES (?, ?, ?)").run(
-    token,
+    sessionKey(token),
     userId,
     expiresAt
   );
@@ -45,12 +64,12 @@ export function extractTokenFromRequest(req) {
 export async function invalidateRequestSession(db, req) {
   const token = extractTokenFromRequest(req);
   if (token) {
-    await db.prepare("DELETE FROM sessions WHERE token = ?").run(token);
+    await db.prepare("DELETE FROM sessions WHERE token = ?").run(sessionKey(token));
   }
 }
 
 export function parseCookies(cookieHeader) {
-  const cookies = {};
+  const cookies = Object.create(null);
   if (!cookieHeader) return cookies;
   for (const part of cookieHeader.split(";")) {
     const idx = part.indexOf("=");
@@ -68,7 +87,7 @@ export function parseCookies(cookieHeader) {
 
 export async function getAuthUser(db, req) {
   const token = extractTokenFromRequest(req);
-  if (!token) return null;
+  if (!/^[a-f0-9]{64}$/.test(token)) return null;
 
   const row = await db
     .prepare(
@@ -77,11 +96,11 @@ export async function getAuthUser(db, req) {
        JOIN users u ON u.id = s.user_id
        WHERE s.token = ?`
     )
-    .get(token);
+    .get(sessionKey(token));
 
-  if (!row) return null;
+  if (!row || !accountEnabled(row.email)) return null;
   if (new Date(row.expires_at).getTime() < Date.now()) {
-    await db.prepare("DELETE FROM sessions WHERE token = ?").run(token);
+    await invalidateRequestSession(db, req);
     return null;
   }
 
@@ -92,13 +111,12 @@ export async function getAuthUser(db, req) {
     role: row.role,
     skills: JSON.parse(row.skills_json || "[]"),
     availabilityHours: row.availability_hours,
-    portfolioUrl: row.portfolio_url,
-    token
+    portfolioUrl: row.portfolio_url
   };
 }
 
-function isSecureCookieEnabled() {
-  return process.env.NODE_ENV === "production" || process.env.COOKIE_SECURE === "true";
+export function isSecureCookieEnabled() {
+  return process.env.NODE_ENV === "production" || Boolean(process.env.VERCEL) || process.env.COOKIE_SECURE === "true";
 }
 
 export function sessionCookieHeader(token, maxAgeSeconds = 60 * 60 * 24 * 7) {

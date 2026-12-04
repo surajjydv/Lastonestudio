@@ -1,10 +1,13 @@
 import crypto from "node:crypto";
 import {
+  accountEnabled,
   clearSessionCookieHeader,
   createSession,
+  demoEnabled,
   getAuthUser,
   hashPassword,
   invalidateRequestSession,
+  isSecureCookieEnabled,
   parseCookies,
   sessionCookieHeader,
   verifyPassword
@@ -22,6 +25,13 @@ import { isResendConfigured } from "./mailer.js";
 
 const rateBuckets = new Map();
 const RATE_WINDOW_MS = 60_000;
+const COURSES_WITH_ENROLLMENT = `SELECT c.*, e.id AS enrollment_id FROM courses c
+  LEFT JOIN enrollments e ON e.course_id = c.id AND e.user_id = ?`;
+
+function canReadLessons(course) {
+  return course.access_type === "FREE" || course.enrollment_id != null;
+}
+let pruneBucketsAt = 0;
 
 function checkRateLimit(req, pathname) {
   const isSensitive =
@@ -39,6 +49,12 @@ function checkRateLimit(req, pathname) {
   const ip = req.socket?.remoteAddress || "unknown";
   const key = `${ip}:${pathname}`;
   const now = Date.now();
+  if (now >= pruneBucketsAt) {
+    for (const [bucketKey, bucket] of rateBuckets) {
+      if (bucket.resetAt <= now) rateBuckets.delete(bucketKey);
+    }
+    pruneBucketsAt = now + RATE_WINDOW_MS;
+  }
   const entry = rateBuckets.get(key);
   if (!entry || now > entry.resetAt) {
     rateBuckets.set(key, { count: 1, resetAt: now + RATE_WINDOW_MS });
@@ -49,13 +65,15 @@ function checkRateLimit(req, pathname) {
 }
 
 function isSameOriginRequest(req) {
+  if (req.headers["sec-fetch-site"] === "cross-site") return false;
   const origin = req.headers.origin;
   if (!origin) return true;
   const host = req.headers.host;
   if (!host) return false;
   try {
-    const parsedOrigin = new URL(origin);
-    return parsedOrigin.host === host;
+    const https = req.socket?.encrypted || process.env.NODE_ENV === "production" || process.env.VERCEL;
+    const expected = new URL(process.env.APP_BASE_URL || `${https ? "https" : "http"}://${host}`);
+    return origin === expected.origin;
   } catch {
     return false;
   }
@@ -67,18 +85,24 @@ function isValidEmail(email) {
 
 function readJsonBody(req) {
   return new Promise((resolve, reject) => {
-    let raw = "";
+    const chunks = [];
+    let bytes = 0;
     req.on("data", (chunk) => {
-      raw += chunk;
-      if (raw.length > 1024 * 1024) {
-        reject(new Error("Payload too large"));
-        req.destroy();
+      if (bytes > 1024 * 1024) return;
+      bytes += chunk.length;
+      if (bytes > 1024 * 1024) {
+        if (chunks.length) chunks.length = 0;
+        return reject(new Error("Payload too large"));
       }
+      chunks.push(chunk);
     });
     req.on("end", () => {
-      if (!raw) return resolve({});
+      if (bytes > 1024 * 1024) return;
+      if (!bytes) return resolve({});
       try {
-        resolve(JSON.parse(raw));
+        const body = JSON.parse(Buffer.concat(chunks).toString("utf8"));
+        if (!body || typeof body !== "object" || Array.isArray(body)) throw new Error();
+        resolve(body);
       } catch {
         reject(new Error("Invalid JSON body"));
       }
@@ -120,12 +144,12 @@ function googleOAuthConfigured() {
 function emailOtpConfigured() {
   return Boolean(
     isResendConfigured() &&
-    process.env.APP_SECRET?.length >= 32
+    process.env.APP_SECRET?.length >= 32 && !process.env.APP_SECRET.startsWith("<")
   );
 }
 
 function oauthStateCookie(state, maxAge = 600) {
-  const secure = process.env.NODE_ENV === "production" ? "; Secure" : "";
+  const secure = isSecureCookieEnabled() ? "; Secure" : "";
   return `los_oauth_state=${encodeURIComponent(state)}; Path=/api/auth/google; HttpOnly; SameSite=Lax; Max-Age=${maxAge}${secure}`;
 }
 
@@ -160,6 +184,10 @@ export async function handleApiRequest(req, res, db, url, mailer) {
   if (["POST", "PATCH", "PUT", "DELETE"].includes(method) && !isSameOriginRequest(req)) {
     return json(res, 403, { error: "Cross-origin state-changing request rejected." });
   }
+  if (["POST", "PUT", "PATCH"].includes(method) && (Number(req.headers["content-length"]) > 0 || req.headers["transfer-encoding"]) &&
+      req.headers["content-type"]?.split(";")[0].trim().toLowerCase() !== "application/json") {
+    return json(res, 415, { error: "Use application/json for request bodies." });
+  }
   if (!checkRateLimit(req, pathname)) {
     return json(res, 429, { error: "Too many requests. Please try again shortly." }, { "Retry-After": "60" });
   }
@@ -175,7 +203,7 @@ export async function handleApiRequest(req, res, db, url, mailer) {
     if (method === "GET" && pathname === "/api/auth/me") {
       return json(res, 200, {
         user: user ? sanitizeUser(user) : null,
-        demoEnabled: process.env.NODE_ENV !== "production",
+        demoEnabled: demoEnabled(),
         emailVerificationEnabled: emailOtpConfigured(),
         googleEnabled: googleOAuthConfigured()
       });
@@ -190,8 +218,8 @@ export async function handleApiRequest(req, res, db, url, mailer) {
       const skills = Array.isArray(body.skills) ? body.skills.map((s) => String(s).trim()).filter(Boolean) : [];
       const portfolioUrl = String(body.portfolioUrl || "").trim();
 
-      if (!name || name.length > 120 || !isValidEmail(email) || password.length < 6 || password.length > 200) {
-        return json(res, 400, { error: "Valid name, email, and password (6–200 chars) are required." });
+      if (!name || name.length > 120 || !isValidEmail(email) || !accountEnabled(email) || password.length < 8 || password.length > 200) {
+        return json(res, 400, { error: "Valid name, email, and password (8–200 chars) are required." });
       }
       if (portfolioUrl && !isValidHttpUrl(portfolioUrl)) {
         return json(res, 400, { error: "Portfolio URL must start with http:// or https://." });
@@ -208,7 +236,7 @@ export async function handleApiRequest(req, res, db, url, mailer) {
           purpose: "register",
           payload: {
             name,
-            passwordHash: hashPassword(password),
+            passwordHash: await hashPassword(password),
             role,
             skills,
             portfolioUrl
@@ -236,13 +264,11 @@ export async function handleApiRequest(req, res, db, url, mailer) {
         const otp = await verifyEmailOtp(db, { email, purpose: "register", code });
         if (!otp) return { invalid: true };
         if (await db.prepare("SELECT id FROM users WHERE email = ?").get(email)) {
-          await db.prepare("UPDATE email_otps SET consumed_at = ? WHERE id = ?").run(new Date().toISOString(), otp.id);
           return { conflict: true };
         }
 
         const payload = JSON.parse(otp.payload_json);
         const now = new Date().toISOString();
-        await db.prepare("UPDATE email_otps SET consumed_at = ? WHERE id = ?").run(now, otp.id);
         const inserted = await db.prepare(
           `INSERT INTO users (name, email, password_hash, role, skills_json, availability_hours, portfolio_url, email_verified, created_at)
            VALUES (?, ?, ?, ?, ?, ?, ?, TRUE, ?)`
@@ -266,7 +292,7 @@ export async function handleApiRequest(req, res, db, url, mailer) {
 
       if (verified.invalid) return json(res, 400, { error: "Verification code is invalid or expired." });
       if (verified.conflict) return json(res, 409, { error: "An account with this email already exists." });
-      return json(res, 201, { user: formatUserRow(verified.user), token: verified.session.token }, {
+      return json(res, 201, { user: formatUserRow(verified.user) }, {
         "Set-Cookie": sessionCookieHeader(verified.session.token)
       });
     }
@@ -277,16 +303,11 @@ export async function handleApiRequest(req, res, db, url, mailer) {
       if (!isValidEmail(email)) return json(res, 400, { error: "Enter a valid email address." });
 
       const account = await db.prepare("SELECT id FROM users WHERE email = ?").get(email);
-      if (!account) return json(res, 200, { ok: true });
-      let result;
+      if (!account || !accountEnabled(email)) return json(res, 200, { ok: true });
       try {
-        result = await sendEmailOtp(db, mailer, { email, purpose: "password_reset" });
+        await sendEmailOtp(db, mailer, { email, purpose: "password_reset" });
       } catch (error) {
         console.error("Password reset email failed", error);
-        return json(res, 503, { error: "Password reset email is temporarily unavailable." });
-      }
-      if (result.limited) {
-        return json(res, 429, { error: "Too many reset codes requested. Try again later." });
       }
       return json(res, 200, { ok: true });
     }
@@ -303,10 +324,9 @@ export async function handleApiRequest(req, res, db, url, mailer) {
       const reset = await withTransaction(db, async () => {
         const otp = await verifyEmailOtp(db, { email, purpose: "password_reset", code });
         if (!otp) return false;
-        const now = new Date().toISOString();
-        await db.prepare("UPDATE users SET password_hash = ? WHERE email = ?").run(hashPassword(password), email);
+        const passwordHash = await hashPassword(password);
+        await db.prepare("UPDATE users SET password_hash = ? WHERE email = ?").run(passwordHash, email);
         await db.prepare("DELETE FROM sessions WHERE user_id = (SELECT id FROM users WHERE email = ?)").run(email);
-        await db.prepare("UPDATE email_otps SET consumed_at = ? WHERE id = ?").run(now, otp.id);
         return true;
       });
       if (!reset) return json(res, 400, { error: "Reset code is invalid or expired." });
@@ -370,6 +390,7 @@ export async function handleApiRequest(req, res, db, url, mailer) {
       try {
         const tokenResponse = await fetch("https://oauth2.googleapis.com/token", {
           method: "POST",
+          signal: AbortSignal.timeout(10_000),
           headers: { "Content-Type": "application/x-www-form-urlencoded" },
           body: new URLSearchParams({
             code,
@@ -384,6 +405,7 @@ export async function handleApiRequest(req, res, db, url, mailer) {
         }
         const tokenPayload = await tokenResponse.json();
         const profileResponse = await fetch("https://openidconnect.googleapis.com/v1/userinfo", {
+          signal: AbortSignal.timeout(10_000),
           headers: { Authorization: `Bearer ${tokenPayload.access_token}` }
         });
         if (!profileResponse.ok) {
@@ -397,13 +419,15 @@ export async function handleApiRequest(req, res, db, url, mailer) {
 
       const email = String(profile.email || "").trim().toLowerCase();
       const googleSub = String(profile.sub || "");
-      if (!profile.email_verified || !isValidEmail(email) || !googleSub) {
+      if (profile.email_verified !== true || !isValidEmail(email) || !accountEnabled(email) || !googleSub) {
         return json(res, 403, { error: "A verified Google email is required." }, { "Set-Cookie": clearStateCookie });
       }
 
       const result = await withTransaction(db, async () => {
         const googleAccount = await db.prepare("SELECT * FROM users WHERE google_sub = ?").get(googleSub);
-        const emailAccount = await db.prepare("SELECT * FROM users WHERE email = ?").get(email);
+        if (!googleAccount && !email.endsWith("@gmail.com") && !profile.hd) return { verifyMailbox: true };
+        const lock = db.isPostgres ? " FOR UPDATE" : "";
+        const emailAccount = await db.prepare("SELECT * FROM users WHERE email = ?" + lock).get(email);
         if (googleAccount && emailAccount && googleAccount.id !== emailAccount.id) return { conflict: true };
         let account = googleAccount || emailAccount;
         if (account && !["CLIENT", "STUDENT"].includes(account.role)) return { forbidden: true };
@@ -419,7 +443,7 @@ export async function handleApiRequest(req, res, db, url, mailer) {
           ).run(
             String(profile.name || email.split("@")[0]).slice(0, 120),
             email,
-            hashPassword(crypto.randomBytes(32).toString("hex")),
+            null,
             oauthState.role,
             oauthState.role === "CLIENT" ? 0 : 20,
             googleSub,
@@ -427,10 +451,12 @@ export async function handleApiRequest(req, res, db, url, mailer) {
           );
           account = await db.prepare("SELECT * FROM users WHERE id = ?").get(inserted.lastInsertRowid);
         }
+        await invalidateRequestSession(db, req);
         const session = await createSession(db, account.id);
         return { account, session };
       });
 
+      if (result.verifyMailbox) return json(res, 403, { error: "Use email sign-in to verify this mailbox." }, { "Set-Cookie": clearStateCookie });
       if (result.forbidden) return json(res, 403, { error: "Use your studio account sign-in method." }, { "Set-Cookie": clearStateCookie });
       if (result.conflict) return json(res, 409, { error: "This email is already linked to another Google account." }, { "Set-Cookie": clearStateCookie });
       const redirectPath = result.account.role === "CLIENT" ? "/client-portal.html" : "/student-portal.html";
@@ -447,20 +473,29 @@ export async function handleApiRequest(req, res, db, url, mailer) {
       const body = await readJsonBody(req);
       const email = String(body.email || "").trim().toLowerCase();
       const password = String(body.password || "");
-      const row = await db.prepare("SELECT * FROM users WHERE email = ?").get(email);
-      if (!row || !verifyPassword(password, row.password_hash)) {
+      if (!isValidEmail(email) || !accountEnabled(email) || !password || password.length > 200) {
         return json(res, 401, { error: "Invalid email or password." });
       }
-      await invalidateRequestSession(db, req);
-      const session = await createSession(db, row.id);
-      return json(res, 200, { user: formatUserRow(row), token: session.token }, {
+      const row = await db.prepare("SELECT * FROM users WHERE email = ?").get(email);
+      if (!row || !await verifyPassword(password, row.password_hash)) {
+        return json(res, 401, { error: "Invalid email or password." });
+      }
+      const session = await withTransaction(db, async () => {
+        const lock = db.isPostgres ? " FOR UPDATE" : "";
+        const current = await db.prepare("SELECT password_hash, role FROM users WHERE id = ?" + lock).get(row.id);
+        if (current?.password_hash !== row.password_hash || current.role !== row.role) return null;
+        await invalidateRequestSession(db, req);
+        return createSession(db, row.id);
+      });
+      if (!session) return json(res, 401, { error: "Sign in again." });
+      return json(res, 200, { user: formatUserRow(row) }, {
         "Set-Cookie": sessionCookieHeader(session.token)
       });
     }
 
     if (method === "POST" && pathname === "/api/auth/demo") {
-      if (process.env.NODE_ENV === "production") {
-        return json(res, 403, { error: "Demo authentication is disabled in production." });
+      if (!demoEnabled()) {
+        return json(res, 403, { error: "Demo authentication is disabled." });
       }
       const body = await readJsonBody(req);
       const roleMap = {
@@ -472,25 +507,24 @@ export async function handleApiRequest(req, res, db, url, mailer) {
         PM: "pm@lastonestudio.demo",
         ADMIN: "admin@lastonestudio.demo"
       };
-      const email = roleMap[String(body.role || "").toUpperCase()];
+      const demoRole = String(body.role || "").toUpperCase();
+      const email = roleMap[demoRole];
       if (!email) {
         return json(res, 400, { error: "Unknown demo role." });
       }
       const row = await db.prepare("SELECT * FROM users WHERE email = ?").get(email);
-      if (!row) {
+      if (!row || row.role !== demoRole) {
         return json(res, 404, { error: "Demo account not seeded." });
       }
       await invalidateRequestSession(db, req);
       const session = await createSession(db, row.id);
-      return json(res, 200, { user: formatUserRow(row), token: session.token }, {
+      return json(res, 200, { user: formatUserRow(row) }, {
         "Set-Cookie": sessionCookieHeader(session.token)
       });
     }
 
     if (method === "POST" && pathname === "/api/auth/logout") {
-      if (user?.token) {
-        await db.prepare("DELETE FROM sessions WHERE token = ?").run(user.token);
-      }
+      await invalidateRequestSession(db, req);
       return json(res, 200, { ok: true }, { "Set-Cookie": clearSessionCookieHeader() });
     }
 
@@ -504,12 +538,10 @@ export async function handleApiRequest(req, res, db, url, mailer) {
     }
 
     if (method === "GET" && pathname === "/api/courses") {
-      const rows = await db.prepare("SELECT * FROM courses ORDER BY id ASC").all();
+      const rows = await db.prepare(COURSES_WITH_ENROLLMENT + " ORDER BY c.id ASC").all(user?.id ?? null);
       return json(res, 200, {
         courses: rows.map((c) => {
-          const modules = JSON.parse(c.modules_json);
-          const { chapters, quiz } = buildCourseCurriculum({ ...c, modules });
-          return {
+          const summary = {
             id: c.id,
             slug: c.slug,
             title: c.title,
@@ -518,12 +550,13 @@ export async function handleApiRequest(req, res, db, url, mailer) {
             durationWeeks: c.duration_weeks,
             accessType: c.access_type || "PAID",
             priceInr: Number(c.price_inr || 0),
-            priceLabel: (c.access_type || "PAID") === "FREE" || Number(c.price_inr || 0) === 0 ? "FREE" : `₹${Number(c.price_inr).toLocaleString("en-IN")}`,
-            modules,
-            assignmentPrompt: c.assignment_prompt,
-            chapters,
-            quiz: sanitizeQuizForClient(quiz)
+            priceLabel: c.access_type === "FREE" ? "FREE" : `₹${Number(c.price_inr).toLocaleString("en-IN")}`,
+            enrolled: c.enrollment_id != null
           };
+          if (!canReadLessons(c)) return summary;
+          const modules = JSON.parse(c.modules_json);
+          const { chapters, quiz } = buildCourseCurriculum({ ...c, modules });
+          return { ...summary, modules, assignmentPrompt: c.assignment_prompt, chapters, quiz: sanitizeQuizForClient(quiz) };
         })
       });
     }
@@ -551,8 +584,9 @@ export async function handleApiRequest(req, res, db, url, mailer) {
     const courseQuizMatch = pathname.match(/^\/api\/courses\/(\d+)\/quiz$/);
     if (method === "POST" && courseQuizMatch) {
       const courseId = Number(courseQuizMatch[1]);
-      const course = await db.prepare("SELECT * FROM courses WHERE id = ?").get(courseId);
+      const course = await db.prepare(COURSES_WITH_ENROLLMENT + " WHERE c.id = ?").get(user?.id ?? null, courseId);
       if (!course) return json(res, 404, { error: "Course not found." });
+      if (!canReadLessons(course)) return json(res, user ? 403 : 401, { error: "Paid course enrollment required." });
       const body = await readJsonBody(req);
       const { quiz } = buildCourseCurriculum(course);
       const graded = gradeQuiz(quiz, body.answers);
@@ -604,8 +638,7 @@ export async function handleApiRequest(req, res, db, url, mailer) {
       }
 
       const matchedClient = user?.role === "CLIENT" ? user.id : (await db.prepare("SELECT id FROM users WHERE email = ? AND role = 'CLIENT'").get(email))?.id || null;
-      const count = (await db.prepare("SELECT COUNT(*) AS count FROM enquiries").get()).count + 1;
-      const refCode = `ENQ-${new Date().getFullYear()}-${String(count).padStart(3, "0")}`;
+      const refCode = `ENQ-${new Date().getFullYear()}-${crypto.randomBytes(8).toString("hex").toUpperCase()}`;
       const now = new Date().toISOString();
 
       const result = await db
@@ -731,12 +764,15 @@ export async function handleApiRequest(req, res, db, url, mailer) {
       if (closeProject && !["QA_APPROVED", "CLIENT_DELIVERED", "CLIENT_FEEDBACK", "CLOSED"].includes(project.workflow_stage)) {
         return json(res, 400, { error: "Project can only be closed after QA approval or client delivery." });
       }
-      const nextStage = closeProject ? "CLOSED" : "CLIENT_FEEDBACK";
-      await db.prepare("UPDATE projects SET client_feedback = ?, workflow_stage = ? WHERE id = ?").run(
+      let nextStage = project.workflow_stage;
+      if (closeProject) nextStage = "CLOSED";
+      else if (["QA_APPROVED", "CLIENT_DELIVERED"].includes(nextStage)) nextStage = "CLIENT_FEEDBACK";
+      const changed = await db.prepare("UPDATE projects SET client_feedback = ?, workflow_stage = ? WHERE id = ? AND client_user_id = ? AND workflow_stage = ?").run(
         feedback,
         nextStage,
-        projectId
+        projectId, user.id, project.workflow_stage
       );
+      if (!changed.changes) return json(res, 409, { error: "Project changed. Refresh before sending feedback." });
       return json(res, 200, { ok: true, workflowStage: nextStage });
     }
 
@@ -745,13 +781,13 @@ export async function handleApiRequest(req, res, db, url, mailer) {
     if (method === "POST" && enrollMatch) {
       if (!user) return json(res, 401, { error: "Sign in to enroll in this course." });
       const courseId = Number(enrollMatch[1]);
-      const course = await db.prepare("SELECT id, access_type, price_inr FROM courses WHERE id = ?").get(courseId);
+      const course = await db.prepare(COURSES_WITH_ENROLLMENT + " WHERE c.id = ?").get(user.id, courseId);
       if (!course) return json(res, 404, { error: "Course not found." });
 
-      const existing = await db.prepare("SELECT id FROM enrollments WHERE user_id = ? AND course_id = ?").get(user.id, courseId);
-      if (existing) {
-        return json(res, 200, { ok: true, enrollmentId: existing.id, alreadyEnrolled: true });
+      if (course.enrollment_id != null) {
+        return json(res, 200, { ok: true, enrollmentId: course.enrollment_id, alreadyEnrolled: true });
       }
+      if (!canReadLessons(course)) return json(res, 403, { error: "Paid courses require an existing enrollment." });
       const now = new Date().toISOString();
       const resInsert = await db
         .prepare(
@@ -898,9 +934,6 @@ export async function handleApiRequest(req, res, db, url, mailer) {
     if (method === "POST" && submitTaskMatch) {
       if (!requireRole(user, ["STUDENT", "INTERN", "PROFESSIONAL"], res)) return;
       const taskId = Number(submitTaskMatch[1]);
-      const task = await db.prepare("SELECT * FROM tasks WHERE id = ? AND assignee_id = ?").get(taskId, user.id);
-      if (!task) return json(res, 404, { error: "Assigned task not found." });
-
       const body = await readJsonBody(req);
       const deliverableUrl = String(body.deliverableUrl || "").trim();
       const deliverableNotes = String(body.deliverableNotes || "").trim();
@@ -908,12 +941,17 @@ export async function handleApiRequest(req, res, db, url, mailer) {
         return json(res, 400, { error: "Provide a valid http(s) deliverable URL." });
       }
       const now = new Date().toISOString();
-      await withTransaction(db, async () => {
-        await db.prepare(
+      const submitted = await withTransaction(db, async () => {
+        const task = await db.prepare(
           `UPDATE tasks
            SET status = 'MENTOR_REVIEW', deliverable_url = ?, deliverable_notes = ?, updated_at = ?
-           WHERE id = ?`
-        ).run(deliverableUrl, deliverableNotes, now, taskId);
+           WHERE id = ? AND assignee_id = ? AND status <> 'QA_APPROVED'
+             AND EXISTS (SELECT 1 FROM projects p JOIN users u ON u.id = tasks.assignee_id
+                         WHERE p.id = tasks.project_id AND u.role IN ('STUDENT','INTERN','PROFESSIONAL')
+                           AND (p.category <> 'PROFESSIONAL' OR u.role = 'PROFESSIONAL'))
+           RETURNING project_id`
+        ).get(deliverableUrl, deliverableNotes, now, taskId, user.id);
+        if (!task) return false;
 
         await db.prepare(
           `UPDATE projects
@@ -928,8 +966,9 @@ export async function handleApiRequest(req, res, db, url, mailer) {
           targetId: taskId,
           details: { projectId: task.project_id }
         });
+        return true;
       });
-
+      if (!submitted) return json(res, 404, { error: "Assigned task not found." });
       return json(res, 200, { ok: true, status: "MENTOR_REVIEW" });
     }
 
@@ -1092,9 +1131,8 @@ export async function handleApiRequest(req, res, db, url, mailer) {
         if (!mentor) return json(res, 400, { error: "Assigned mentorId must belong to a MENTOR user." });
       }
 
-      const count = (await db.prepare("SELECT COUNT(*) AS count FROM projects").get()).count + 101;
       const prefix = category === "PRACTICE" ? "PRC" : category === "PROFESSIONAL" ? "PRO" : "COM";
-      const code = `LOS-${prefix}-${count}`;
+      const code = `LOS-${prefix}-${crypto.randomBytes(8).toString("hex").toUpperCase()}`;
       const title = String(body.title || `${enq.company || enq.full_name} — ${enq.project_type}`).trim();
       const now = new Date().toISOString();
 
@@ -1460,13 +1498,14 @@ export async function handleApiRequest(req, res, db, url, mailer) {
       }
 
       const now = new Date().toISOString();
+      const passwordHash = await hashPassword(password);
       const newUser = await withTransaction(db, async () => {
         const resInsert = await db
           .prepare(
             `INSERT INTO users (name, email, password_hash, role, skills_json, availability_hours, portfolio_url, created_at)
              VALUES (?, ?, ?, ?, ?, ?, '', ?)`
           )
-          .run(name, email, hashPassword(password), targetRole, JSON.stringify(skills), targetRole === "CLIENT" ? 0 : 25, now);
+          .run(name, email, passwordHash, targetRole, JSON.stringify(skills), targetRole === "CLIENT" ? 0 : 25, now);
         await recordAuditEvent(db, {
           actorUserId: user.id,
           actorRole: user.role,
@@ -1496,8 +1535,10 @@ export async function handleApiRequest(req, res, db, url, mailer) {
         return json(res, 403, { error: check.reason });
       }
 
-      await withTransaction(db, async () => {
-        await db.prepare("UPDATE users SET role = ? WHERE id = ?").run(nextRole, targetId);
+      const changed = await withTransaction(db, async () => {
+        const updated = await db.prepare("UPDATE users SET role = ? WHERE id = ? AND role = ?").run(nextRole, targetId, target.role);
+        if (!updated.changes) return false;
+        await db.prepare("DELETE FROM sessions WHERE user_id = ?").run(targetId);
         await recordAuditEvent(db, {
           actorUserId: user.id,
           actorRole: user.role,
@@ -1506,7 +1547,9 @@ export async function handleApiRequest(req, res, db, url, mailer) {
           targetId,
           details: { email: target.email, fromRole: target.role, toRole: nextRole }
         });
+        return true;
       });
+      if (!changed) return json(res, 409, { error: "The account role changed. Refresh and try again." });
       return json(res, 200, { ok: true, id: targetId, role: nextRole });
     }
 
@@ -1593,8 +1636,10 @@ export async function handleApiRequest(req, res, db, url, mailer) {
 
     return json(res, 404, { error: `Unknown API route: ${method} ${pathname}` });
   } catch (err) {
-    const status = err.message === "Invalid JSON body" ? 400 : 500;
-    return json(res, status, { error: err.message || "Internal server error" });
+    if (err.message === "Invalid JSON body") return json(res, 400, { error: "Expected a JSON object." });
+    if (err.message === "Payload too large") return json(res, 413, { error: "Request body exceeds 1 MiB." });
+    console.error("API request failed", method, err.name, err.code || "INTERNAL_ERROR");
+    return json(res, 500, { error: "Internal server error." });
   }
 }
 
