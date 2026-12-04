@@ -65,6 +65,7 @@ For local setup, copy `.env.example` to `.env` and replace the database URL with
 - **Client Enquiries**: Submit a brief on `/start-project.html` or sign in at `/client-portal.html` (demo button available for quick preview).
 - **Students & Interns**: Browse `/academy.html` or `/internships.html`, then track progress and submit task deliverables in `/student-portal.html`. Paid Academy lessons require an existing enrollment, while free course material remains available as configured.
 - **Producers & Mentors**: Open `/studio-pm.html` to quote enquiries, create projects, assign ranked contributors, review deliverables, and evaluate talent.
+- **Authentication**: Use the `Portals` menu to access client, student, intern, and studio sign-in flows.
 
 ## Deployment
 
