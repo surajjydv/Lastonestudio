@@ -12,6 +12,7 @@
 - **Navigation**: Removed the duplicate standalone `Login` links from the homepage navbar and footer. Authentication remains available through the `Portals` flow and portal forms.
 
 ## Verification
+- **Internship page**: Added search/division filtering, load retry and empty states, inline submission feedback, in-flight submit protection, prompt reset, and authenticated same-page status tracking through `GET /api/internships/applications`. Signed-in applications require the account email. Screening validates status, score range, and note length. Shared curriculum modal supports focus containment, Escape/overlay close, paused video on close, and quiz submit protection.
 - **Academy & Login**: 24 courses in `backend/src/db.js` with `access_type` (`FREE` | `PAID`) and `price_inr` (7 free courses open to every signed-in user + 17 paid online/hybrid courses in INR); `backend/src/curriculum-data.js` adds 4 chapters (with video + reference photo materials) and server-graded quizzes (`POST /api/courses/:id/quiz`, `POST /api/internships/:id/quiz`, stored in `quiz_attempts`) for all 24 courses and 12 internship tracks; `frontend/js/portal-common.js` renders the interactive Chapters & Quiz modal on `academy.html` and `internships.html`; dedicated `frontend/login.html` + `frontend/js/login.js` handles auth and role-based redirect.
 - **Verification**: `npm test` runs `tests/verify_platform.mjs` (14 tests covering marketplace catalog & booking, 24 courses, paid-course access, login page, email verification, RBAC, security boundaries, and production mode).
 

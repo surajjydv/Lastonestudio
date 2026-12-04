@@ -59,8 +59,13 @@
       <section class="portal-shell">
         <div class="wrap">
           <div id="auth-strip-mount"></div>
+          <div class="portal-form-row">
+            <div class="portal-field"><label for="track-search">Search tracks</label><input id="track-search" type="search" placeholder="Search title or skills" /></div>
+            <div class="portal-field"><label for="track-division">Division</label><select id="track-division"><option value="">All divisions</option></select></div>
+          </div>
+          <p id="track-count" class="muted-note" role="status"></p>
 
-          <div class="catalog-grid" id="internship-tracks-grid">
+          <div class="catalog-grid" id="internship-tracks-grid" aria-busy="true">
             <p class="muted-note">Loading internship tracks...</p>
           </div>
         </div>
@@ -76,34 +81,43 @@
               <div class="portal-form-row">
                 <div class="portal-field">
                   <label for="app-track">Internship Track *</label>
-                  <select id="app-track" name="trackId" required></select>
+                  <select id="app-track" name="trackId" required disabled><option value="">Loading tracks…</option></select>
                 </div>
                 <div class="portal-field">
                   <label for="app-portfolio">Portfolio / Showreel URL *</label>
-                  <input id="app-portfolio" name="portfolioUrl" type="url" placeholder="https://vimeo.com/... or https://behance.net/..." required />
+                  <input id="app-portfolio" name="portfolioUrl" type="url" maxlength="2048" placeholder="https://vimeo.com/... or https://behance.net/..." required />
                 </div>
               </div>
               <div class="portal-form-row">
                 <div class="portal-field">
                   <label for="app-name">Full Name *</label>
-                  <input id="app-name" name="applicantName" type="text" required />
+                  <input id="app-name" name="applicantName" type="text" maxlength="120" autocomplete="name" required />
                 </div>
                 <div class="portal-field">
                   <label for="app-email">Email *</label>
-                  <input id="app-email" name="applicantEmail" type="email" required />
+                  <input id="app-email" name="applicantEmail" type="email" maxlength="180" autocomplete="email" aria-describedby="application-identity" required />
                 </div>
               </div>
               <div class="portal-field">
-                <label for="app-assessment">Screening Assessment Response * <span id="track-prompt-label" class="muted-note"></span></label>
-                <textarea id="app-assessment" name="assessmentResponse" rows="4" minlength="15" placeholder="Answer the selected track's practical prompt clearly and concisely." required></textarea>
+                <label for="app-assessment">Screening Assessment Response *</label>
+                <p id="track-prompt-label" class="muted-note"></p>
+                <textarea id="app-assessment" name="assessmentResponse" rows="4" minlength="15" maxlength="4000" aria-describedby="track-prompt-label" placeholder="Answer the selected track's practical prompt clearly and concisely." required></textarea>
               </div>
+              <p id="application-identity" class="muted-note"></p>
+              <p id="apply-error" role="alert" hidden></p>
               <div class="inline-actions">
-                <button type="submit" class="btn-dark">Submit Application &rarr;</button>
-                <a class="btn-outline-dark" href="student-portal.html">Track Status in Student Portal &nearr;</a>
+                <button type="submit" class="btn-dark" disabled>Submit Application &rarr;</button>
+                <a class="btn-outline-dark" href="#application-status">Track application status &darr;</a>
               </div>
             </form>
-            <div id="apply-confirmation" class="submission-state" style="background:#e9f4c4;color:#273409;border-color:#788f27" hidden></div>
+            <div id="apply-confirmation" class="submission-state" role="status" tabindex="-1" style="background:#e9f4c4;color:#273409;border-color:#788f27" hidden></div>
           </div>
+        </div>
+      </section>
+      <section class="portal-shell" id="application-status" aria-labelledby="application-status-title">
+        <div class="wrap">
+          <div class="inline-actions"><h2 id="application-status-title">Your applications</h2><button id="refresh-applications" type="button" class="btn-outline-dark">Refresh status</button></div>
+          <div id="applications-mount" class="stack-list" aria-live="polite"></div>
         </div>
       </section>
     </main>

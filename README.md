@@ -66,6 +66,7 @@ For local setup, copy `.env.example` to `.env` and replace the database URL with
 - **Students & Interns**: Browse `/academy.html` or `/internships.html`, then track progress and submit task deliverables in `/student-portal.html`. Paid Academy lessons require an existing enrollment, while free course material remains available as configured.
 - **Producers & Mentors**: Open `/studio-pm.html` to quote enquiries, create projects, assign ranked contributors, review deliverables, and evaluate talent.
 - **Authentication**: Use the `Portals` menu to access client, student, intern, and studio sign-in flows.
+- **Internships**: Search tracks by title or eligibility and filter by division. Apply with a portfolio and practical response, then view application status, screening scores, and mentor feedback on the same page. Guest applicants can register with their application email to track progress.
 
 ## Deployment
 

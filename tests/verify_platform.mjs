@@ -416,6 +416,18 @@ test("Pathway A & Pathway B operate independently with role-gated evaluation", a
   });
   assert.equal(directApp.status, 201);
   assert.equal(directApp.json.application.status, "SUBMITTED");
+  assert.equal((await req(baseUrl, "/api/internships/applications")).status, 401);
+  const ownApplications = await req(baseUrl, "/api/internships/applications", { cookie: directCookie });
+  assert.equal(ownApplications.status, 200);
+  assert.equal(ownApplications.json.applications[0].id, directApp.json.application.id);
+  const otherApplications = await req(baseUrl, "/api/internships/applications", { cookie: studentCookie });
+  assert.equal(otherApplications.json.applications.some(app => app.id === directApp.json.application.id), false);
+  const mismatchedEmail = await req(baseUrl, "/api/internships/apply", {
+    method: "POST", cookie: directCookie,
+    body: { trackId: 6, applicantName: "Zoya", applicantEmail: "someone@example.com",
+      portfolioUrl: "https://example.com/portfolio", assessmentResponse: "A detailed practical assessment response." }
+  });
+  assert.equal(mismatchedEmail.status, 400);
 
   // MENTOR evaluates Pathway A and screens/onboards Pathway B (PM cannot)
   const pmLogin = await req(baseUrl, "/api/auth/demo", { method: "POST", body: { role: "PM" } });
@@ -428,6 +440,10 @@ test("Pathway A & Pathway B operate independently with role-gated evaluation", a
 
   const mentorLogin = await req(baseUrl, "/api/auth/demo", { method: "POST", body: { role: "MENTOR" } });
   const mentorCookie = mentorLogin.cookie;
+  const invalidScreen = await req(baseUrl, `/api/pm/internships/${directApp.json.application.id}/screen`, {
+    method: "PATCH", cookie: mentorCookie, body: { status: "SELECTED", screeningScore: 101 }
+  });
+  assert.equal(invalidScreen.status, 400);
 
   const evalRes = await req(baseUrl, `/api/pm/enrollments/${enroll.json.enrollmentId}/evaluate`, {
     method: "PATCH",
@@ -449,6 +465,10 @@ test("Pathway A & Pathway B operate independently with role-gated evaluation", a
   assert.equal(zoyaDash.json.user.role, "INTERN");
   assert.equal(zoyaDash.json.enrollments.length, 0);
   assert.equal(zoyaDash.json.applications.length, 1);
+  const screenedApplications = await req(baseUrl, "/api/internships/applications", { cookie: directCookie });
+  assert.equal(screenedApplications.json.applications[0].status, "ONBOARDED");
+  assert.equal(screenedApplications.json.applications[0].screeningScore, 89);
+  assert.equal(screenedApplications.json.applications[0].mentorNotes, "Clean lighting portfolio.");
 });
 
 test("Full commercial workflow, confidentiality guard, revision loop & client isolation", async (t) => {

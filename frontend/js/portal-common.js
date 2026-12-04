@@ -317,6 +317,33 @@ export function openCurriculumModal({ type, item, onQuizComplete }) {
   const chapters = item.chapters || [];
   const quiz = item.quiz || [];
   let activeChapterIdx = 0;
+  let grading = false;
+  const opener = document.activeElement;
+  backdrop.setAttribute("aria-label", item.title);
+
+  function closeModal() {
+    backdrop.querySelectorAll("video").forEach(video => video.pause());
+    backdrop.hidden = true;
+    backdrop.innerHTML = "";
+    if (opener?.isConnected) opener.focus();
+  }
+  backdrop.onclick = event => {
+    if (event.target === backdrop) closeModal();
+  };
+  backdrop.onkeydown = event => {
+    if (event.key === "Escape") closeModal();
+    if (event.key !== "Tab") return;
+    const controls = [...backdrop.querySelectorAll('button:not([disabled]), input:not([disabled]), video[controls]')];
+    const first = controls[0];
+    const last = controls.at(-1);
+    if (event.shiftKey && document.activeElement === first) {
+      event.preventDefault();
+      last?.focus();
+    } else if (!event.shiftKey && document.activeElement === last) {
+      event.preventDefault();
+      first?.focus();
+    }
+  };
 
   function renderModal() {
     const ch = chapters[activeChapterIdx] || chapters[0];
@@ -332,14 +359,14 @@ export function openCurriculumModal({ type, item, onQuizComplete }) {
           <button type="button" class="btn-outline" id="close-curriculum-btn">Close &times;</button>
         </div>
         <div class="curriculum-modal-body">
-          <div class="chapter-tabs" role="tablist">
+          <div class="chapter-tabs" role="group" aria-label="Chapters and quiz">
             ${chapters
               .map(
                 (c, i) =>
-                  `<button type="button" class="chapter-tab" data-ch-idx="${i}" aria-selected="${i === activeChapterIdx}">Ch ${i + 1}: ${esc(c.title)}</button>`
+                  `<button type="button" class="chapter-tab" data-ch-idx="${i}" aria-pressed="${i === activeChapterIdx}">Ch ${i + 1}: ${esc(c.title)}</button>`
               )
               .join("")}
-            <button type="button" class="chapter-tab" data-ch-idx="quiz" aria-selected="${activeChapterIdx === "quiz"}">Quiz (${quiz.length} Qs)</button>
+            <button type="button" class="chapter-tab" data-ch-idx="quiz" aria-pressed="${activeChapterIdx === "quiz"}">Quiz (${quiz.length} Qs)</button>
           </div>
 
           ${
@@ -379,14 +406,14 @@ export function openCurriculumModal({ type, item, onQuizComplete }) {
 
     backdrop.hidden = false;
 
-    backdrop.querySelector("#close-curriculum-btn").addEventListener("click", () => {
-      backdrop.hidden = true;
-    });
+    backdrop.querySelector("#close-curriculum-btn").addEventListener("click", closeModal);
 
     backdrop.querySelectorAll("[data-ch-idx]").forEach((btn) => {
       btn.addEventListener("click", () => {
+        if (grading) return;
         activeChapterIdx = btn.dataset.chIdx === "quiz" ? "quiz" : Number(btn.dataset.chIdx);
         renderModal();
+        backdrop.querySelector(`[data-ch-idx="${activeChapterIdx}"]`).focus();
       });
     });
 
@@ -394,6 +421,11 @@ export function openCurriculumModal({ type, item, onQuizComplete }) {
     if (quizForm) {
       quizForm.addEventListener("submit", async (e) => {
         e.preventDefault();
+        if (grading) return;
+        grading = true;
+        const submit = quizForm.querySelector('[type="submit"]');
+        submit.disabled = true;
+        submit.textContent = "Grading…";
         const answers = quiz.map((q, idx) => {
           const checked = quizForm.querySelector(`input[name="q-${idx}"]:checked`);
           return checked ? Number(checked.value) : -1;
@@ -405,6 +437,7 @@ export function openCurriculumModal({ type, item, onQuizComplete }) {
             method: "POST",
             body: JSON.stringify({ answers })
           });
+          if (!quizForm.isConnected) return;
           const summary = backdrop.querySelector("#quiz-result-summary");
           summary.hidden = false;
           summary.className = `quiz-feedback ${result.passed ? "ok" : ""}`;
@@ -422,6 +455,10 @@ export function openCurriculumModal({ type, item, onQuizComplete }) {
           onQuizComplete?.(result);
         } catch (err) {
           showToast(err.message, true);
+        } finally {
+          grading = false;
+          submit.disabled = false;
+          submit.textContent = "Submit Quiz & Grade →";
         }
       });
     }
@@ -464,4 +501,5 @@ export function openCurriculumModal({ type, item, onQuizComplete }) {
   }
 
   renderModal();
+  backdrop.querySelector("#close-curriculum-btn").focus();
 }

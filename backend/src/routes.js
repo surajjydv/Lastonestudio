@@ -825,6 +825,20 @@ export async function handleApiRequest(req, res, db, url, mailer) {
       return json(res, 200, { ok: true });
     }
 
+    if (method === "GET" && pathname === "/api/internships/applications") {
+      if (!user) return json(res, 401, { error: "Sign in to view your applications." });
+      const applications = await db.prepare(
+        `SELECT a.id, a.track_id AS "trackId", t.title AS "trackTitle", a.status,
+                a.screening_score AS "screeningScore", a.mentor_notes AS "mentorNotes",
+                a.created_at AS "createdAt"
+         FROM internship_applications a
+         JOIN internship_tracks t ON t.id = a.track_id
+         WHERE a.user_id = ? OR (a.user_id IS NULL AND a.applicant_email = ?)
+         ORDER BY a.id DESC`
+      ).all(user.id, user.email);
+      return json(res, 200, { applications });
+    }
+
     // Pathway B: Direct Internship Application (independent of course purchase)
     if (method === "POST" && pathname === "/api/internships/apply") {
       const body = await readJsonBody(req);
@@ -834,9 +848,15 @@ export async function handleApiRequest(req, res, db, url, mailer) {
       const portfolioUrl = String(body.portfolioUrl || "").trim();
       const assessmentResponse = String(body.assessmentResponse || "").trim();
 
+      if (!Number.isSafeInteger(trackId) || trackId < 1) {
+        return json(res, 400, { error: "Select a valid internship track." });
+      }
+      if (user && applicantEmail !== user.email) {
+        return json(res, 400, { error: "Use your signed-in email so you can track this application." });
+      }
       const track = await db.prepare("SELECT id, title FROM internship_tracks WHERE id = ?").get(trackId);
       if (!track) return json(res, 404, { error: "Internship track not found." });
-      if (!applicantName || applicantName.length > 120 || !isValidEmail(applicantEmail) || !isValidHttpUrl(portfolioUrl) || assessmentResponse.length < 15 || assessmentResponse.length > 4000) {
+      if (!applicantName || applicantName.length > 120 || !isValidEmail(applicantEmail) || portfolioUrl.length > 2048 || !isValidHttpUrl(portfolioUrl) || assessmentResponse.length < 15 || assessmentResponse.length > 4000) {
         return json(res, 400, {
           error: "Provide name, valid email, a valid http(s) portfolio link, and an assessment response (15–4000 chars)."
         });
@@ -1438,10 +1458,14 @@ export async function handleApiRequest(req, res, db, url, mailer) {
       const appId = Number(screenMatch[1]);
       const body = await readJsonBody(req);
       const validStatuses = ["SUBMITTED", "SCREENING", "ASSESSMENT_PASSED", "SELECTED", "ONBOARDED", "DECLINED"];
-      const status = validStatuses.includes(body.status) ? body.status : "SCREENING";
+      const status = body.status;
       const screeningScore = body.screeningScore !== undefined ? Number(body.screeningScore) : null;
       const mentorNotes = String(body.mentorNotes || "").trim();
 
+      if (!validStatuses.includes(status) || (screeningScore !== null &&
+          (!Number.isInteger(screeningScore) || screeningScore < 0 || screeningScore > 100)) || mentorNotes.length > 4000) {
+        return json(res, 400, { error: "Provide a valid status, a score from 0 to 100, and notes up to 4000 characters." });
+      }
       const app = await db.prepare("SELECT * FROM internship_applications WHERE id = ?").get(appId);
       if (!app) return json(res, 404, { error: "Application not found." });
 
