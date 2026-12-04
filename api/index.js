@@ -30,7 +30,9 @@ export default async function handler(req, res) {
   try {
     db = await getDb();
   } catch (error) {
-    console.error("API database initialization failed", error.code || error.name);
+    const message = String(error?.message || error?.name || "Unknown database error")
+      .replace(/(postgres(?:ql)?:\/\/)[^/\s@]+@/gi, "$1[redacted]@");
+    console.error("API database initialization failed", error?.code || error?.name || "UnknownError", message);
     res.writeHead(503, { "Content-Type": "application/json; charset=utf-8", "Cache-Control": "no-store" });
     return res.end(JSON.stringify({ error: "Service temporarily unavailable." }));
   }

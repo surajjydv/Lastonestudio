@@ -77,9 +77,11 @@ For local setup, copy `.env.example` to `.env` and replace the database URL with
    - `OWNER_BOOTSTRAP_EMAIL` and `OWNER_BOOTSTRAP_PASSWORD` (min 12 chars in production; bootstraps the first `OWNER` account on startup if none exists)
    - `OWNER_BOOTSTRAP_NAME` (optional display name for the initial owner)
    - `SUPABASE_DB_URL` (Supabase Transaction Pooler URL; required for persistent Vercel deployments)
+   - `SUPABASE_SSL_MODE=require`, or keep the default `verify-full` and set `SUPABASE_CA_CERT` to the project CA PEM; without a CA, `verify-full` prevents the API from starting. `SUPABASE_CA_CERT_PATH` is available when the certificate is stored as a file.
    - `APP_SECRET`, `RESEND_API_KEY`, `RESEND_FROM` or `RESEND_EMAIL_DOMAIN`, and Google OAuth settings as needed for custom auth
    - `APP_BASE_URL` and `GOOGLE_REDIRECT_URI` set to the production HTTPS domain
    - `PORT=3000`, `HOST=0.0.0.0` for standalone Node hosting
    - `RATE_LIMIT_MAX=30` (optional per-IP limit per minute on auth and submission endpoints)
 3. Configure the Vercel project to serve static files from `frontend/`; set environment variables in the deployment settings, not in frontend files.
+   If an API request returns 503, check the Vercel Function logs for `API database initialization failed` and verify `SUPABASE_DB_URL` and the selected SSL configuration.
 4. Back up the Supabase database regularly.
