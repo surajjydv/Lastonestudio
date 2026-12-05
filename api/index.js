@@ -1,4 +1,5 @@
 import { cleanupExpiredSessions } from "../backend/src/auth.js";
+import { handleAdminPageRequest } from "../backend/src/admin-page.js";
 import { initDatabase } from "../backend/src/db.js";
 import { sendAuthEmail } from "../backend/src/mailer.js";
 import { handleApiRequest } from "../backend/src/routes.js";
@@ -35,6 +36,9 @@ export default async function handler(req, res) {
     console.error("API database initialization failed", error?.code || error?.name || "UnknownError", message);
     res.writeHead(503, { "Content-Type": "application/json; charset=utf-8", "Cache-Control": "no-store" });
     return res.end(JSON.stringify({ error: "Service temporarily unavailable." }));
+  }
+  if (reqUrl.searchParams.get("admin_page") === "1") {
+    return handleAdminPageRequest(req, res, db);
   }
   return handleApiRequest(req, res, db, reqUrl, sendAuthEmail);
 }

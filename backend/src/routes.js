@@ -31,6 +31,117 @@ const COURSES_WITH_ENROLLMENT = `SELECT c.*, e.id AS enrollment_id FROM courses 
 function canReadLessons(course) {
   return course.access_type === "FREE" || course.enrollment_id != null;
 }
+
+function buildCurriculum(type, target) {
+  if (type === "COURSE") {
+    return buildCourseCurriculum({
+      ...target,
+      modules: Array.isArray(target.modules) ? target.modules : JSON.parse(target.modules_json || "[]")
+    });
+  }
+  return buildInternshipCurriculum(target);
+}
+
+async function getPublishedCurriculumMap(db, type) {
+  const rows = await db.prepare(
+    "SELECT target_id, published_json FROM curriculum_content WHERE target_type = ? AND published_json IS NOT NULL"
+  ).all(type);
+  return new Map(rows.map((row) => [Number(row.target_id), JSON.parse(row.published_json)]));
+}
+
+function isSafeCurriculumMediaUrl(value, kind) {
+  if (typeof value !== "string" || !value.trim() || value.length > 2048) return false;
+  const url = value.trim();
+  if (url.startsWith("/") && !url.startsWith("//") && !url.includes("\\") && !/[\u0000-\u001f]/.test(url)) {
+    return kind !== "video" || /\.mp4(?:$|[?#])/i.test(url);
+  }
+  try {
+    const parsed = new URL(url);
+    if (parsed.protocol !== "https:" || parsed.username || parsed.password) return false;
+    if (kind === "video" && !parsed.pathname.toLowerCase().endsWith(".mp4")) return false;
+    const allowedHosts = kind === "video"
+      ? ["commondatastorage.googleapis.com"]
+      : ["images.unsplash.com"];
+    return allowedHosts.includes(parsed.hostname.toLowerCase());
+  } catch {
+    return false;
+  }
+}
+
+function validateCurriculumContent(value) {
+  if (!value || typeof value !== "object" || Array.isArray(value)) {
+    return { error: "Curriculum content must be an object." };
+  }
+  if (!Array.isArray(value.chapters) || value.chapters.length < 1 || value.chapters.length > 30) {
+    return { error: "Add between 1 and 30 chapters." };
+  }
+  if (!Array.isArray(value.quiz) || value.quiz.length < 1 || value.quiz.length > 30) {
+    return { error: "Add between 1 and 30 quiz questions." };
+  }
+
+  const text = (input, maxLength) => (
+    typeof input === "string" && input.trim() && input.trim().length <= maxLength
+      ? input.trim()
+      : null
+  );
+  const chapters = [];
+  for (const [index, chapter] of value.chapters.entries()) {
+    if (!chapter || typeof chapter !== "object" || Array.isArray(chapter)) {
+      return { error: `Chapter ${index + 1} is invalid.` };
+    }
+    const title = text(chapter.title, 160);
+    const duration = text(chapter.duration, 60);
+    const summary = text(chapter.summary, 1200);
+    const videoUrl = text(chapter.videoUrl, 2048);
+    const posterUrl = chapter.posterUrl === "" ? "" : text(chapter.posterUrl, 2048);
+    const referencePhotoUrl = text(chapter.referencePhotoUrl, 2048);
+    const photoCaption = text(chapter.photoCaption, 500);
+    const takeaway = text(chapter.takeaway, 1200);
+    if (!title || !duration || !summary || !videoUrl || !referencePhotoUrl || !photoCaption || !takeaway ||
+        (chapter.posterUrl !== "" && !posterUrl) ||
+        !isSafeCurriculumMediaUrl(videoUrl, "video") ||
+        (posterUrl && !isSafeCurriculumMediaUrl(posterUrl, "image")) ||
+        !isSafeCurriculumMediaUrl(referencePhotoUrl, "image")) {
+      return { error: `Chapter ${index + 1} has missing, oversized, or unsupported fields/media URLs.` };
+    }
+    chapters.push({
+      index,
+      title,
+      duration,
+      summary,
+      videoUrl,
+      posterUrl: posterUrl || "",
+      referencePhotoUrl,
+      photoCaption,
+      takeaway
+    });
+  }
+
+  const quiz = [];
+  for (const [index, question] of value.quiz.entries()) {
+    if (!question || typeof question !== "object" || Array.isArray(question) ||
+        !Array.isArray(question.options) || question.options.length < 2 || question.options.length > 6) {
+      return { error: `Quiz question ${index + 1} must have between 2 and 6 options.` };
+    }
+    const prompt = text(question.question, 600);
+    const explanation = text(question.explanation, 1200);
+    const options = question.options.map((option) => text(option, 300));
+    if (!prompt || !explanation || options.some((option) => !option) ||
+        !Number.isInteger(question.correctIndex) ||
+        question.correctIndex < 0 || question.correctIndex >= options.length) {
+      return { error: `Quiz question ${index + 1} has invalid text, options, or correct answer.` };
+    }
+    quiz.push({
+      id: `q-${index + 1}`,
+      question: prompt,
+      options,
+      correctIndex: question.correctIndex,
+      explanation
+    });
+  }
+  return { curriculum: { chapters, quiz } };
+}
+
 let pruneBucketsAt = 0;
 
 function checkRateLimit(req, pathname) {
@@ -539,6 +650,7 @@ export async function handleApiRequest(req, res, db, url, mailer) {
 
     if (method === "GET" && pathname === "/api/courses") {
       const rows = await db.prepare(COURSES_WITH_ENROLLMENT + " ORDER BY c.id ASC").all(user?.id ?? null);
+      const publishedCurricula = await getPublishedCurriculumMap(db, "COURSE");
       return json(res, 200, {
         courses: rows.map((c) => {
           const summary = {
@@ -555,7 +667,8 @@ export async function handleApiRequest(req, res, db, url, mailer) {
           };
           if (!canReadLessons(c)) return summary;
           const modules = JSON.parse(c.modules_json);
-          const { chapters, quiz } = buildCourseCurriculum({ ...c, modules });
+          const { chapters, quiz } = publishedCurricula.get(Number(c.id)) ||
+            buildCurriculum("COURSE", { ...c, modules });
           return { ...summary, modules, assignmentPrompt: c.assignment_prompt, chapters, quiz: sanitizeQuizForClient(quiz) };
         })
       });
@@ -563,9 +676,10 @@ export async function handleApiRequest(req, res, db, url, mailer) {
 
     if (method === "GET" && pathname === "/api/internships") {
       const rows = await db.prepare("SELECT * FROM internship_tracks ORDER BY id ASC").all();
+      const publishedCurricula = await getPublishedCurriculumMap(db, "INTERNSHIP");
       return json(res, 200, {
         tracks: rows.map((t) => {
-          const { chapters, quiz } = buildInternshipCurriculum(t);
+          const { chapters, quiz } = publishedCurricula.get(Number(t.id)) || buildCurriculum("INTERNSHIP", t);
           return {
             id: t.id,
             slug: t.slug,
@@ -588,7 +702,12 @@ export async function handleApiRequest(req, res, db, url, mailer) {
       if (!course) return json(res, 404, { error: "Course not found." });
       if (!canReadLessons(course)) return json(res, user ? 403 : 401, { error: "Paid course enrollment required." });
       const body = await readJsonBody(req);
-      const { quiz } = buildCourseCurriculum(course);
+      const saved = await db.prepare(
+        "SELECT published_json FROM curriculum_content WHERE target_type = 'COURSE' AND target_id = ?"
+      ).get(courseId);
+      const { quiz } = saved?.published_json
+        ? JSON.parse(saved.published_json)
+        : buildCurriculum("COURSE", course);
       const graded = gradeQuiz(quiz, body.answers);
       if (user) {
         const now = new Date().toISOString();
@@ -608,7 +727,12 @@ export async function handleApiRequest(req, res, db, url, mailer) {
       const track = await db.prepare("SELECT * FROM internship_tracks WHERE id = ?").get(trackId);
       if (!track) return json(res, 404, { error: "Internship track not found." });
       const body = await readJsonBody(req);
-      const { quiz } = buildInternshipCurriculum(track);
+      const saved = await db.prepare(
+        "SELECT published_json FROM curriculum_content WHERE target_type = 'INTERNSHIP' AND target_id = ?"
+      ).get(trackId);
+      const { quiz } = saved?.published_json
+        ? JSON.parse(saved.published_json)
+        : buildCurriculum("INTERNSHIP", track);
       const graded = gradeQuiz(quiz, body.answers);
       if (user) {
         await db.prepare(
@@ -1490,6 +1614,102 @@ export async function handleApiRequest(req, res, db, url, mailer) {
     }
 
     // --- OWNER & ADMIN MANAGEMENT ---
+    if (method === "GET" && pathname === "/api/admin/curriculum") {
+      if (!requirePermission(user, "curriculum.manage", res)) return;
+      const [courses, tracks, savedContent] = await Promise.all([
+        db.prepare("SELECT * FROM courses ORDER BY id ASC").all(),
+        db.prepare("SELECT * FROM internship_tracks ORDER BY id ASC").all(),
+        db.prepare("SELECT * FROM curriculum_content").all()
+      ]);
+      const savedByTarget = new Map(
+        savedContent.map((row) => [`${row.target_type}:${row.target_id}`, row])
+      );
+      const items = [
+        ...courses.map((course) => ({ type: "COURSE", target: course })),
+        ...tracks.map((track) => ({ type: "INTERNSHIP", target: track }))
+      ].map(({ type, target }) => {
+        const saved = savedByTarget.get(`${type}:${target.id}`);
+        const curriculum = saved?.draft_json
+          ? JSON.parse(saved.draft_json)
+          : saved?.published_json
+            ? JSON.parse(saved.published_json)
+            : buildCurriculum(type, target);
+        return {
+          type,
+          id: target.id,
+          title: target.title,
+          group: type === "COURSE" ? target.category : target.division,
+          status: saved?.draft_json ? "DRAFT" : saved?.published_json ? "PUBLISHED" : "DEFAULT",
+          hasPublished: Boolean(saved?.published_json),
+          updatedAt: saved?.updated_at || null,
+          curriculum
+        };
+      });
+      return json(res, 200, { items });
+    }
+
+    const curriculumUpdateMatch = pathname.match(/^\/api\/admin\/curriculum\/(COURSE|INTERNSHIP)\/(\d+)$/);
+    if (method === "PUT" && curriculumUpdateMatch) {
+      if (!requirePermission(user, "curriculum.manage", res)) return;
+      const type = curriculumUpdateMatch[1];
+      const targetId = Number(curriculumUpdateMatch[2]);
+      const targetTable = type === "COURSE" ? "courses" : "internship_tracks";
+      const target = await db.prepare(`SELECT id, title FROM ${targetTable} WHERE id = ?`).get(targetId);
+      if (!target) return json(res, 404, { error: "Curriculum target not found." });
+
+      const body = await readJsonBody(req);
+      const action = String(body.action || "").toUpperCase();
+      if (!["DRAFT", "PUBLISH"].includes(action)) {
+        return json(res, 400, { error: "Choose DRAFT or PUBLISH." });
+      }
+      const validation = validateCurriculumContent(body.curriculum);
+      if (validation.error) return json(res, 400, { error: validation.error });
+
+      const now = new Date().toISOString();
+      const contentJson = JSON.stringify(validation.curriculum);
+      await withTransaction(db, async () => {
+        if (action === "DRAFT") {
+          await db.prepare(
+            `INSERT INTO curriculum_content (target_type, target_id, draft_json, published_json, updated_by, updated_at)
+             VALUES (?, ?, ?, NULL, ?, ?)
+             ON CONFLICT(target_type, target_id) DO UPDATE SET
+               draft_json = excluded.draft_json, updated_by = excluded.updated_by, updated_at = excluded.updated_at`
+          ).run(type, targetId, contentJson, user.id, now);
+        } else {
+          await db.prepare(
+            `INSERT INTO curriculum_content (target_type, target_id, draft_json, published_json, updated_by, updated_at)
+             VALUES (?, ?, NULL, ?, ?, ?)
+             ON CONFLICT(target_type, target_id) DO UPDATE SET
+               draft_json = NULL, published_json = excluded.published_json,
+               updated_by = excluded.updated_by, updated_at = excluded.updated_at`
+          ).run(type, targetId, contentJson, user.id, now);
+        }
+        await recordAuditEvent(db, {
+          actorUserId: user.id,
+          actorRole: user.role,
+          action: action === "DRAFT" ? "CURRICULUM_DRAFT_SAVED" : "CURRICULUM_PUBLISHED",
+          targetType: "curriculum",
+          targetId: `${type}:${targetId}`,
+          details: {
+            title: target.title,
+            contentType: type,
+            chapterCount: validation.curriculum.chapters.length,
+            questionCount: validation.curriculum.quiz.length
+          }
+        });
+      });
+      const saved = await db.prepare(
+        "SELECT published_json FROM curriculum_content WHERE target_type = ? AND target_id = ?"
+      ).get(type, targetId);
+      return json(res, 200, {
+        ok: true,
+        status: action === "PUBLISH" ? "PUBLISHED" : "DRAFT",
+        hasPublished: Boolean(saved?.published_json),
+        updatedAt: now,
+        curriculum: validation.curriculum
+      });
+    }
+
     if (method === "GET" && pathname === "/api/admin/users") {
       if (!requirePermission(user, "users.read", res)) return;
       const rows = await db

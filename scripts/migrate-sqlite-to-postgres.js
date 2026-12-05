@@ -17,7 +17,8 @@ const TABLES = [
   "platform_settings",
   "email_otps",
   "google_oauth_states",
-  "quiz_attempts"
+  "quiz_attempts",
+  "curriculum_content"
 ];
 
 const GENERATED_ID_TABLES = [
@@ -48,8 +49,14 @@ const PRIMARY_KEYS = {
   platform_settings: "key",
   email_otps: "id",
   google_oauth_states: "state_hash",
-  quiz_attempts: "id"
+  quiz_attempts: "id",
+  curriculum_content: ["target_type", "target_id"]
 };
+
+function getSourceKey(table, row) {
+  const columns = Array.isArray(PRIMARY_KEYS[table]) ? PRIMARY_KEYS[table] : [PRIMARY_KEYS[table]];
+  return JSON.stringify(columns.map((column) => String(row[column] ?? "")));
+}
 
 function valuesMatch(table, sourceRow, destinationRow) {
   return Object.entries(sourceRow).every(([column, sourceValue]) => {
@@ -87,13 +94,12 @@ try {
     for (const table of TABLES) {
       if (!sourceTables.has(table)) continue;
       const sourceRows = source.prepare(`SELECT * FROM "${table}"`).all();
-      const sourceKey = PRIMARY_KEYS[table];
-      const sourceByKey = new Map(sourceRows.map((row) => [String(row[sourceKey]), row]));
+      const sourceByKey = new Map(sourceRows.map((row) => [getSourceKey(table, row), row]));
       sourceRowsByTable.set(table, sourceByKey);
 
       const destinationRows = await destination.prepare(`SELECT * FROM "${table}"`).all();
       for (const destinationRow of destinationRows) {
-        const key = String(destinationRow[sourceKey]);
+        const key = getSourceKey(table, destinationRow);
         const sourceRow = sourceByKey.get(key);
         if (!sourceRow || !valuesMatch(table, sourceRow, destinationRow)) {
           throw new Error(

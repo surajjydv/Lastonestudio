@@ -184,6 +184,13 @@ test("Static pages serve 200 and internal files are blocked", async (t) => {
     assert.equal(r.status, 200, `Expected 200 for ${file}, got ${r.status}`);
   }
 
+  const vercelConfig = JSON.parse(fs.readFileSync(path.join(process.cwd(), "vercel.json"), "utf8"));
+  for (const route of ["/admin", "/admin/"]) {
+    assert.ok(vercelConfig.rewrites.some((rewrite) =>
+      rewrite.source === route && rewrite.destination === "/api/index.js?admin_page=1"
+    ), `Expected a protected Vercel rewrite for ${route}`);
+  }
+
   const loginPage = await req(baseUrl, "/login.html");
   assert.match(loginPage.text, /class="auth-only-page"/);
   assert.match(loginPage.text, /id="auth-forms-mount"/);
@@ -273,6 +280,131 @@ test("Catalog exposes 24 Academy courses and 12 Internship tracks", async (t) =>
   assert.equal(internQuiz.status, 200);
   assert.equal(internQuiz.json.score, 100);
   assert.equal(internQuiz.json.passed, true);
+});
+
+test("Curriculum admin drafts, publishes, validates, and keeps answers private", async (t) => {
+  const { server, db, baseUrl } = await startTestServer();
+  t.after(() => {
+    server.close();
+    db.close();
+  });
+
+  assert.equal((await req(baseUrl, "/api/admin/curriculum")).status, 401);
+  assert.equal((await req(baseUrl, "/admin")).status, 401);
+  assert.equal((await req(baseUrl, "/admin/")).status, 401);
+  assert.equal((await req(baseUrl, "/studio-pm.html")).status, 200);
+  const student = await req(baseUrl, "/api/auth/demo", { method: "POST", body: { role: "STUDENT" } });
+  const admin = await req(baseUrl, "/api/auth/demo", { method: "POST", body: { role: "ADMIN" } });
+  const mentor = await req(baseUrl, "/api/auth/demo", { method: "POST", body: { role: "MENTOR" } });
+  assert.equal((await req(baseUrl, "/api/admin/curriculum", { cookie: student.cookie })).status, 403);
+  assert.equal((await req(baseUrl, "/api/admin/curriculum", { cookie: mentor.cookie })).status, 403);
+  assert.equal((await req(baseUrl, "/admin", { cookie: student.cookie })).status, 403);
+  assert.equal((await req(baseUrl, "/admin/", { cookie: student.cookie })).status, 403);
+  assert.equal((await req(baseUrl, "/admin", { cookie: mentor.cookie })).status, 403);
+  const adminPage = await req(baseUrl, "/admin", { cookie: admin.cookie });
+  assert.equal(adminPage.status, 200);
+  assert.match(adminPage.text, /Admin Control Center/);
+  assert.match(adminPage.text, /data-admin-route="true"/);
+  assert.equal((await req(baseUrl, "/admin/", { cookie: admin.cookie })).status, 200);
+  assert.equal((await req(baseUrl, "/admin", { method: "HEAD", cookie: admin.cookie })).status, 200);
+
+  const adminCatalog = await req(baseUrl, "/api/admin/curriculum", { cookie: admin.cookie });
+  assert.equal(adminCatalog.status, 200);
+  assert.equal(adminCatalog.json.items.length, 36);
+
+  const internship = adminCatalog.json.items.find(item => item.type === "INTERNSHIP");
+  const originalTracks = await req(baseUrl, "/api/internships");
+  const originalTrack = originalTracks.json.tracks.find(track => track.id === internship.id);
+  const draft = JSON.parse(JSON.stringify(internship.curriculum));
+  draft.chapters[0].title = "Draft-only chapter title";
+  draft.quiz[0].question = "Draft-only quiz question";
+  draft.quiz[0].correctIndex = (draft.quiz[0].correctIndex + 1) % draft.quiz[0].options.length;
+
+  const rejectedStudentWrite = await req(baseUrl, `/api/admin/curriculum/INTERNSHIP/${internship.id}`, {
+    method: "PUT",
+    cookie: student.cookie,
+    body: { action: "PUBLISH", curriculum: draft }
+  });
+  assert.equal(rejectedStudentWrite.status, 403);
+
+  const unsafeDraft = JSON.parse(JSON.stringify(draft));
+  unsafeDraft.chapters[0].videoUrl = "javascript:alert(1)";
+  const invalidMedia = await req(baseUrl, `/api/admin/curriculum/INTERNSHIP/${internship.id}`, {
+    method: "PUT",
+    cookie: admin.cookie,
+    body: { action: "DRAFT", curriculum: unsafeDraft }
+  });
+  assert.equal(invalidMedia.status, 400);
+
+  const savedDraft = await req(baseUrl, `/api/admin/curriculum/INTERNSHIP/${internship.id}`, {
+    method: "PUT",
+    cookie: admin.cookie,
+    body: { action: "DRAFT", curriculum: draft }
+  });
+  assert.equal(savedDraft.status, 200);
+  assert.equal(savedDraft.json.status, "DRAFT");
+  const stillDefault = await req(baseUrl, "/api/internships");
+  assert.equal(stillDefault.json.tracks.find(track => track.id === internship.id).chapters[0].title, originalTrack.chapters[0].title);
+
+  const published = await req(baseUrl, `/api/admin/curriculum/INTERNSHIP/${internship.id}`, {
+    method: "PUT",
+    cookie: admin.cookie,
+    body: { action: "PUBLISH", curriculum: draft }
+  });
+  assert.equal(published.status, 200);
+  assert.equal(published.json.status, "PUBLISHED");
+  const liveTracks = await req(baseUrl, "/api/internships");
+  const liveTrack = liveTracks.json.tracks.find(track => track.id === internship.id);
+  assert.equal(liveTrack.chapters[0].title, "Draft-only chapter title");
+  assert.equal(liveTrack.quiz[0].question, "Draft-only quiz question");
+  assert.equal("correctIndex" in liveTrack.quiz[0], false);
+
+  const publishedAdminCatalog = await req(baseUrl, "/api/admin/curriculum", { cookie: admin.cookie });
+  const liveAdminItem = publishedAdminCatalog.json.items.find(item => item.type === "INTERNSHIP" && item.id === internship.id);
+  const graded = await req(baseUrl, `/api/internships/${internship.id}/quiz`, {
+    method: "POST",
+    cookie: student.cookie,
+    body: { answers: liveAdminItem.curriculum.quiz.map(question => question.correctIndex) }
+  });
+  assert.equal(graded.status, 200);
+  assert.equal(graded.json.score, 100);
+
+  const nextDraft = JSON.parse(JSON.stringify(draft));
+  nextDraft.chapters[0].title = "Unpublished next version";
+  assert.equal((await req(baseUrl, `/api/admin/curriculum/INTERNSHIP/${internship.id}`, {
+    method: "PUT",
+    cookie: admin.cookie,
+    body: { action: "DRAFT", curriculum: nextDraft }
+  })).status, 200);
+  const afterNextDraft = await req(baseUrl, "/api/internships");
+  assert.equal(afterNextDraft.json.tracks.find(track => track.id === internship.id).chapters[0].title, "Draft-only chapter title");
+  const draftAdminItem = (await req(baseUrl, "/api/admin/curriculum", { cookie: admin.cookie }))
+    .json.items.find(item => item.type === "INTERNSHIP" && item.id === internship.id);
+  assert.equal(draftAdminItem.status, "DRAFT");
+  assert.equal(draftAdminItem.hasPublished, true);
+  assert.equal(draftAdminItem.curriculum.chapters[0].title, "Unpublished next version");
+  assert.ok(db.prepare("SELECT COUNT(*) AS count FROM audit_events WHERE action IN ('CURRICULUM_DRAFT_SAVED','CURRICULUM_PUBLISHED')").get().count >= 3);
+
+  const freeCourse = (await req(baseUrl, "/api/courses")).json.courses.find(item => item.accessType === "FREE");
+  const course = publishedAdminCatalog.json.items.find(item => item.type === "COURSE" && item.id === freeCourse.id);
+  const courseContent = JSON.parse(JSON.stringify(course.curriculum));
+  courseContent.chapters[0].title = "Published course chapter";
+  assert.equal((await req(baseUrl, `/api/admin/curriculum/COURSE/${course.id}`, {
+    method: "PUT",
+    cookie: admin.cookie,
+    body: { action: "PUBLISH", curriculum: courseContent }
+  })).status, 200);
+  const courses = await req(baseUrl, "/api/courses");
+  const liveCourse = courses.json.courses.find(item => item.id === course.id);
+  assert.equal(liveCourse.chapters[0].title, "Published course chapter");
+  assert.equal("correctIndex" in liveCourse.quiz[0], false);
+  const courseGrade = await req(baseUrl, `/api/courses/${course.id}/quiz`, {
+    method: "POST",
+    cookie: student.cookie,
+    body: { answers: courseContent.quiz.map(question => question.correctIndex) }
+  });
+  assert.equal(courseGrade.status, 200);
+  assert.equal(courseGrade.json.score, 100);
 });
 
 test("Custom signup verification and password reset use one-time email codes", async (t) => {

@@ -255,6 +255,16 @@ export async function initDatabase(dbPath = getDefaultDbPath()) {
       created_at TEXT NOT NULL
     );
 
+    CREATE TABLE IF NOT EXISTS curriculum_content (
+      target_type TEXT NOT NULL CHECK (target_type IN ('COURSE','INTERNSHIP')),
+      target_id INTEGER NOT NULL,
+      draft_json TEXT,
+      published_json TEXT,
+      updated_by INTEGER REFERENCES users(id) ON DELETE SET NULL,
+      updated_at TEXT NOT NULL,
+      PRIMARY KEY (target_type, target_id)
+    );
+
     CREATE TABLE IF NOT EXISTS google_oauth_states (
       state_hash TEXT PRIMARY KEY,
       role TEXT NOT NULL CHECK (role IN ('CLIENT','STUDENT')),

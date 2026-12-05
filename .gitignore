@@ -1,4 +1,11 @@
 node_modules/
+.next/
+target/
+.venv/
+venv/
+__pycache__/
+.pytest_cache/
+*.py[cod]
 data/
 *.db
 *.db-wal
@@ -6,5 +13,7 @@ data/
 .env
 .env.*
 !.env.example
+!deploy/production.env.example
+deploy/production.env
 .DS_Store
 Thumbs.db

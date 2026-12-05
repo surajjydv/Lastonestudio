@@ -1,0 +1,145 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="theme-color" content="#101a17" />
+    <meta name="description" content="LAST ONE STUDIO Internships — 12 supervised internship tracks open via direct portfolio & assessment screening." />
+    <title>Internship Programs — LAST ONE STUDIO</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&family=Manrope:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
+    <link rel="stylesheet" href="css/styles.css" />
+    <link rel="stylesheet" href="css/production-pages.css" />
+    <link rel="stylesheet" href="css/portal.css" />
+  </head>
+  <body>
+    <a class="skip-link" href="#main">Skip to content</a>
+    <header class="site-header" id="top">
+      <a class="brand" href="index.html" aria-label="Last One Studio home"><span class="brand-mark" aria-hidden="true"><i></i><i></i><i></i></span><span class="brand-name">LAST ONE<span>STUDIO</span></span></a>
+      <button class="menu-toggle" type="button" aria-expanded="false" aria-controls="primary-nav" aria-label="Open menu"><span></span><span></span></button>
+      <nav class="primary-nav" id="primary-nav" aria-label="Main navigation">
+        <a href="index.html">Home</a>
+        <details class="nav-dropdown">
+          <summary>Productions</summary>
+          <div class="nav-dropdown-panel">
+            <a href="film-production.html">Film production</a>
+            <a href="commercial-production.html">Commercials &amp; advertising</a>
+            <a href="photography-videography.html">Photography &amp; videography</a>
+            <a href="post-production.html">Post production</a>
+            <a href="digital-creative.html">Digital &amp; creative</a>
+          </div>
+        </details>
+        <a href="academy.html">Academy</a>
+        <a href="internships.html" aria-current="page">Internships</a>
+        <a href="portfolio.html">Portfolio</a>
+        <details class="nav-dropdown">
+          <summary>Portals</summary>
+          <div class="nav-dropdown-panel">
+            <a href="client-portal.html">Client Portal</a>
+            <a href="student-portal.html">Student &amp; Intern Portal</a>
+            <a href="studio-pm.html">Studio PM Hub</a>
+          </div>
+        </details>
+        <a class="nav-cta" href="start-project.html">Start a project <span aria-hidden="true">&nearr;</span></a>
+      </nav>
+    </header>
+
+    <main id="main">
+      <section class="portal-hero" aria-labelledby="page-title">
+        <div class="wrap portal-hero-inner">
+          <div>
+            <p class="eyebrow light-eyebrow"><span>PATHWAY B</span> Direct Internship Screening</p>
+            <h1 id="page-title">Start where<br /><em>the work is.</em></h1>
+          </div>
+          <p class="portal-hero-sub">12 studio internship tracks. Course enrollment is never mandatory — submit your portfolio and complete the practical screening assessment directly.</p>
+        </div>
+      </section>
+
+      <section class="portal-shell">
+        <div class="wrap">
+          <div id="auth-strip-mount"></div>
+          <div class="portal-form-row">
+            <div class="portal-field"><label for="track-search">Search tracks</label><input id="track-search" type="search" placeholder="Search title or skills" /></div>
+            <div class="portal-field"><label for="track-division">Division</label><select id="track-division"><option value="">All divisions</option></select></div>
+          </div>
+          <p id="track-count" class="muted-note" role="status"></p>
+
+          <div class="catalog-grid" id="internship-tracks-grid" aria-busy="true">
+            <p class="muted-note">Loading internship tracks...</p>
+          </div>
+        </div>
+      </section>
+
+      <section class="portal-section-alt" id="apply-section">
+        <div class="wrap">
+          <div class="portal-card" style="max-width:780px">
+            <p class="eyebrow"><span>APPLICATION &amp; ASSESSMENT</span> Pathway B Submission</p>
+            <h2 style="margin:0 0 10px;font:600 32px/1.15 var(--display)">Submit your internship application</h2>
+            <p class="muted-note" style="margin-bottom:20px">Selection is based strictly on portfolio quality, screening assessment, availability, and project fit. Buying a course is optional and does not guarantee selection.</p>
+            <form class="portal-form" id="internship-apply-form">
+              <div class="portal-form-row">
+                <div class="portal-field">
+                  <label for="app-track">Internship Track *</label>
+                  <select id="app-track" name="trackId" required disabled><option value="">Loading tracks…</option></select>
+                </div>
+                <div class="portal-field">
+                  <label for="app-portfolio">Portfolio / Showreel URL *</label>
+                  <input id="app-portfolio" name="portfolioUrl" type="url" maxlength="2048" placeholder="https://vimeo.com/... or https://behance.net/..." required />
+                </div>
+              </div>
+              <div class="portal-form-row">
+                <div class="portal-field">
+                  <label for="app-name">Full Name *</label>
+                  <input id="app-name" name="applicantName" type="text" maxlength="120" autocomplete="name" required />
+                </div>
+                <div class="portal-field">
+                  <label for="app-email">Email *</label>
+                  <input id="app-email" name="applicantEmail" type="email" maxlength="180" autocomplete="email" aria-describedby="application-identity" required />
+                </div>
+              </div>
+              <div class="portal-field">
+                <label for="app-assessment">Screening Assessment Response *</label>
+                <p id="track-prompt-label" class="muted-note"></p>
+                <textarea id="app-assessment" name="assessmentResponse" rows="4" minlength="15" maxlength="4000" aria-describedby="track-prompt-label" placeholder="Answer the selected track's practical prompt clearly and concisely." required></textarea>
+              </div>
+              <p id="application-identity" class="muted-note"></p>
+              <p id="apply-error" role="alert" hidden></p>
+              <div class="inline-actions">
+                <button type="submit" class="btn-dark" disabled>Submit Application &rarr;</button>
+                <a class="btn-outline-dark" href="#application-status">Track application status &darr;</a>
+              </div>
+            </form>
+            <div id="apply-confirmation" class="submission-state" role="status" tabindex="-1" style="background:#e9f4c4;color:#273409;border-color:#788f27" hidden></div>
+          </div>
+        </div>
+      </section>
+      <section class="portal-shell" id="application-status" aria-labelledby="application-status-title">
+        <div class="wrap">
+          <div class="inline-actions"><h2 id="application-status-title">Your applications</h2><button id="refresh-applications" type="button" class="btn-outline-dark">Refresh status</button></div>
+          <div id="applications-mount" class="stack-list" aria-live="polite"></div>
+        </div>
+      </section>
+    </main>
+
+    <footer class="site-footer">
+      <div class="wrap footer-top">
+        <a class="brand footer-brand" href="index.html"><span class="brand-mark" aria-hidden="true"><i></i><i></i><i></i></span><span class="brand-name">LAST ONE<span>STUDIO</span></span></a>
+        <p>Film, image &amp; sound.<br />Craft passed forward.<span class="footer-description">Film production, commercials, photography and digital creative - from first brief to final delivery.</span></p>
+        <div class="footer-links">
+          <a href="academy.html">Academy</a>
+          <a href="internships.html">Internships</a>
+          <a href="client-portal.html">Client Portal</a>
+          <a href="student-portal.html">Student Portal</a>
+          <a href="studio-pm.html">Studio PM Hub</a>
+          <a href="start-project.html">Start a project</a>
+        </div>
+        <a class="back-top" href="#top">Back to top <span aria-hidden="true">&uarr;</span></a>
+      </div>
+      <div class="wrap footer-bottom"><span>&copy; <span id="year"></span> Last One Studio.</span><span>Supervised Practical Placements</span></div>
+    </footer>
+
+    <script src="js/script.js"></script>
+    <script type="module" src="js/internships.js"></script>
+  </body>
+</html>

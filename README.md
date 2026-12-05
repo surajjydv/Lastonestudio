@@ -2,7 +2,7 @@
 
 Digital platform for **LAST ONE STUDIO**, combining commercial media production services, a creative academy, supervised internships, and an internal project management hub.
 
-## Features
+## Legacy feature set (not yet ported to the new app)
 
 - **Client Service Marketplace (`index.html`, `service-catalog.js`, `marketplace.js`)**: Explore 7 creative service categories with configurable INR starting prices, deliverables, timelines, revision policies, an interactive Custom Package Builder with indicative estimates, and direct booking links.
 - **Media & Production Showcase**: Dedicated pages for film production, commercials, photography and videography, post-production, digital creative, and concept portfolio studies.
@@ -10,51 +10,69 @@ Digital platform for **LAST ONE STUDIO**, combining commercial media production 
 - **Creative Academy (`academy.html`, `login.html`)**: 24 courses across filmmaking, post-production, photography, design, and digital marketing — including free courses open to every registered user and paid online cohorts in INR.
 - **Direct Internship Program (`internships.html`)**: 12 internship tracks with independent portfolio and screening assessment applications (course enrollment is optional).
 - **Student & Intern Portal (`student-portal.html`)**: Manage course progress, internship applications, and assigned practice or supervised client tasks.
-- **Role-Based Portals**: Dedicated experiences for Clients (`client-portal.html`), Students & Interns (`student-portal.html`), and internal Studio Staff (`studio-pm.html`) supporting `OWNER`, `ADMIN`, `PM`, and `MENTOR` permission scopes with an `audit_events` trail.
+- **Role-Based Portals**: Dedicated experiences for Clients (`client-portal.html`), Students & Interns (`student-portal.html`), and internal Studio Staff (`studio-pm.html`) supporting `OWNER`, `ADMIN`, `PM`, and `MENTOR` permission scopes with an `audit_events` trail. The server-guarded `/admin` route is restricted to `OWNER` and `ADMIN`; it provides staff management, audit controls, and course/internship curriculum editing.
 
 ## Architecture
 
-- **Frontend**: Vanilla HTML pages in `frontend/`, stylesheets in `frontend/css/`, and ES modules in `frontend/js/`. The server preserves the existing page and asset URLs, so the UI and navigation remain unchanged.
-- **Backend**: Node.js HTTP server in `backend/server.js`, with database, authentication, permissions, and API routes in `backend/src/`.
-- **Persistence**: Local SQLite database (`data/lastone.db`) by default, or Supabase Postgres when `SUPABASE_DB_URL` is configured. Both are seeded on first startup with catalog and demo data where enabled.
+- **Next.js frontend**: `apps/web-next/` serves all 15 existing public pages at their original `.html` paths, plus `/learning` and the protected `/admin` workspace. Legacy CSS and browser modules are served as Next public assets.
+- **Legacy API bridge**: Next proxies the legacy page API calls to a private Node service so existing portals, marketplace, and forms keep working while their APIs are ported to Rust. The proxy uses `/api/legacy/*`; new AI/auth APIs stay on Rust.
+- **Rust API**: `services/api-rust/` contains the Axum API gateway. It forwards AI workflows to the private FastAPI service.
+- **FastAPI AI service**: `services/ai-fastapi/` provides curriculum drafting and student tutoring through Groq's OpenAI-compatible API, using `openai/gpt-oss-20b` by default.
+- **No data migration**: The new Rust Postgres accounts/drafts and the legacy SQLite portal database are separate. Existing local data is not copied into the containers.
+
+The new stack has OWNER/ADMIN and STUDENT accounts, Postgres-backed AI curriculum drafts, student tutoring, same-origin HttpOnly session cookies, and a Docker Compose deployment. Student registration requires a signup code; only the bootstrap OWNER can create ADMIN accounts. AI calls are limited to 12 requests per account per minute in the Rust API process. The legacy Node service has a separate persistent SQLite volume and owns the older portal workflows.
+
+Passwords are Argon2-hashed, app sessions are eight-hour signed tokens stored in HttpOnly/SameSite cookies, and unsafe web requests enforce same-origin checks. Email verification, password recovery, curriculum editing/publishing, and distributed rate limiting are not implemented yet. Run one Rust API replica until the rate limiter is moved to shared storage, put the web service behind HTTPS, and plan database backups before using real accounts.
 
 ```text
-frontend/
-  css/
-  js/
-backend/
-  server.js
-  src/
+apps/web-next/
+services/
+  api-rust/
+  ai-fastapi/
 tests/
-docs/
 ```
 
 ## Setup
 
-Requires **Node.js 22+** (built-in `node:sqlite`).
+### Production stack (Docker Compose)
 
-```bash
-git clone <repository-url>
-cd "lastone studio"
-npm run dev
+Requires Docker Compose v2. Copy the example environment file, then replace every placeholder with a unique secret or the Groq API key. Keep the database password URL-safe so it can be used in `DATABASE_URL`.
+
+```powershell
+Copy-Item deploy/production.env.example deploy/production.env
+# Edit deploy/production.env, then start the services:
+docker compose --env-file deploy/production.env up --build -d
 ```
 
-For a normal (non-watch) start:
+Open `http://127.0.0.1:3000`. All original pages such as `/academy.html`, `/portfolio.html`, `/client-portal.html`, and `/studio-pm.html` are served by Next.js. The app creates the initial Rust OWNER and applies Postgres migrations on startup; the legacy service bootstraps its own OWNER in its SQLite database. Add a reverse proxy with HTTPS before exposing it beyond localhost. Postgres, FastAPI, and the legacy API are not published to the host; Groq credentials stay inside the AI service.
 
-```bash
-npm start
+To inspect or stop the stack:
+
+```powershell
+docker compose --env-file deploy/production.env logs
+docker compose --env-file deploy/production.env down
 ```
 
-Open `http://127.0.0.1:3000`.
-If port `3000` is already in use, set another port before starting (PowerShell: `$env:PORT=3001; npm run dev`).
+The Postgres volume is retained by `down`; do not use `down --volumes` unless you intend to delete the app database.
 
-### Verify
+### Local development
 
-```bash
-npm test
+The legacy source app remains available with its existing `npm run dev` and `npm test` commands. New stack checks:
+
+```powershell
+npm run lint --prefix apps/web-next
+npm run build --prefix apps/web-next
+py -m venv services/ai-fastapi/.venv
+services/ai-fastapi/.venv/Scripts/python -m pip install -r services/ai-fastapi/requirements-dev.txt
+services/ai-fastapi/.venv/Scripts/python -m pytest services/ai-fastapi/tests
+cargo check --tests --manifest-path services/api-rust/Cargo.toml
 ```
 
-### Supabase and custom authentication
+### Legacy source database
+
+The Next.js deployment currently runs legacy APIs from `backend/` in a private Node service. The source app requires **Node.js 22+** (built-in `node:sqlite`). Its historical Supabase and custom-auth settings are for running the legacy source outside Docker; they are not read from the tagged `.env` file by the new Next.js service.
+
+#### Legacy Supabase configuration
 
 The backend connects to Supabase Postgres with `SUPABASE_DB_URL` from `.env.example`; use the Transaction Pooler connection string for Vercel. The Supabase publishable and secret API keys are not used by this direct PostgreSQL connection. Keep the database password and all other credentials in `.env` locally or in the deployment platform's environment settings—never in frontend code or Git.
 
@@ -62,26 +80,26 @@ For local setup, copy `.env.example` to `.env` and replace the database URL with
 
 ## Usage
 
+### New AI workspace
+
+- The initial OWNER signs in with the bootstrap credentials configured in `deploy/production.env`.
+- Students create accounts using the configured signup code and can ask the AI tutor questions.
+- OWNER/ADMIN accounts open `/admin` to generate and save curriculum drafts; the OWNER can create additional ADMIN accounts there.
+- Review generated material before using it. The AI does not publish or edit learner-facing curriculum.
+
+### Existing page workflows
+
 - **Client Enquiries**: Submit a brief on `/start-project.html` or sign in at `/client-portal.html` (demo button available for quick preview).
 - **Students & Interns**: Browse `/academy.html` or `/internships.html`, then track progress and submit task deliverables in `/student-portal.html`. Paid Academy lessons require an existing enrollment, while free course material remains available as configured.
 - **Producers & Mentors**: Open `/studio-pm.html` to quote enquiries, create projects, assign ranked contributors, review deliverables, and evaluate talent.
+- **Studio Admins**: Sign in at `/studio-pm.html` as `OWNER` or `ADMIN` and open `/admin`. Edit chapters, media links, quiz options and answers; preview drafts locally, save privately, or confirm publish to update learner content. Direct requests to `/admin` require a valid owner/admin session.
 - **Authentication**: Use the `Portals` menu to access client, student, intern, and studio sign-in flows.
 - **Internships**: Search tracks by title or eligibility and filter by division. Apply with a portfolio and practical response, then view application status, screening scores, and mentor feedback on the same page. Guest applicants can register with their application email to track progress.
 
 ## Deployment
 
-1. Provision a Node.js 22.5+ host. Use Supabase Postgres for persistent storage on serverless hosts.
-2. Configure environment variables:
-   - `NODE_ENV=production` (disables demo auth/seeding and enables `Secure` cookies)
-   - `SEED_DEMO_DATA=false` when local preview demo accounts should be disabled explicitly
-   - `OWNER_BOOTSTRAP_EMAIL` and `OWNER_BOOTSTRAP_PASSWORD` (min 12 chars in production; bootstraps the first `OWNER` account on startup if none exists)
-   - `OWNER_BOOTSTRAP_NAME` (optional display name for the initial owner)
-   - `SUPABASE_DB_URL` (Supabase Transaction Pooler URL; required for persistent Vercel deployments)
-   - `SUPABASE_SSL_MODE=require`, or keep the default `verify-full` and set `SUPABASE_CA_CERT` to the project CA PEM; without a CA, `verify-full` prevents the API from starting. `SUPABASE_CA_CERT_PATH` is available when the certificate is stored as a file.
-   - `APP_SECRET`, `RESEND_API_KEY`, `RESEND_FROM` or `RESEND_EMAIL_DOMAIN`, and Google OAuth settings as needed for custom auth
-   - `APP_BASE_URL` and `GOOGLE_REDIRECT_URI` set to the production HTTPS domain
-   - `PORT=3000`, `HOST=0.0.0.0` for standalone Node hosting
-   - `RATE_LIMIT_MAX=30` (optional per-IP limit per minute on auth and submission endpoints)
-3. Configure the Vercel project to serve static files from `frontend/`; set environment variables in the deployment settings, not in frontend files.
-   If an API request returns 503, check the Vercel Function logs for `API database initialization failed` and verify `SUPABASE_DB_URL` and the selected SSL configuration.
-4. Back up the Supabase database regularly.
+1. Use the Docker Compose deployment above as the production baseline.
+2. Terminate TLS at a trusted reverse proxy and keep Postgres, Rust, and FastAPI on private networks.
+3. Store environment secrets in the hosting platform's secret manager instead of a checked-in file.
+4. Configure automated Postgres backups and test restores before storing production data.
+5. Keep one Rust API replica until per-user rate limits use shared storage. Add email verification and password recovery before open public registration.

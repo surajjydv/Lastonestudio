@@ -3,6 +3,7 @@ import http from "node:http";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { cleanupExpiredSessions } from "./src/auth.js";
+import { handleAdminPageRequest } from "./src/admin-page.js";
 import { initDatabase } from "./src/db.js";
 import { sendAuthEmail } from "./src/mailer.js";
 import { handleApiRequest } from "./src/routes.js";
@@ -76,6 +77,10 @@ export async function createAppServer({ dbPath = process.env.DB_PATH, mailer = s
     } catch {
       res.writeHead(400, { "Content-Type": "text/plain; charset=utf-8", ...SECURITY_HEADERS });
       return res.end("Bad Request");
+    }
+
+    if (safePath.toLowerCase() === "/admin" || safePath.toLowerCase() === "/admin/") {
+      return handleAdminPageRequest(req, res, db);
     }
 
     if (safePath === "/") safePath = "/index.html";

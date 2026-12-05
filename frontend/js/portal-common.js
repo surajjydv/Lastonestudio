@@ -303,7 +303,7 @@ export function renderAuthForms(container, { defaultRole = "STUDENT", onAuthChan
   });
 }
 
-export function openCurriculumModal({ type, item, onQuizComplete }) {
+export function openCurriculumModal({ type, item, onQuizComplete, previewOnly = false }) {
   let backdrop = document.querySelector("#curriculum-backdrop");
   if (!backdrop) {
     backdrop = document.createElement("div");
@@ -347,7 +347,9 @@ export function openCurriculumModal({ type, item, onQuizComplete }) {
 
   function renderModal() {
     const ch = chapters[activeChapterIdx] || chapters[0];
-    const kindLabel = type === "COURSE" ? "COURSE CHAPTERS & QUIZ" : "INTERNSHIP CHAPTERS & QUIZ";
+    const kindLabel = previewOnly
+      ? "ADMIN PREVIEW · UNPUBLISHED"
+      : type === "COURSE" ? "COURSE CHAPTERS & QUIZ" : "INTERNSHIP CHAPTERS & QUIZ";
 
     backdrop.innerHTML = `
       <div class="curriculum-modal">
@@ -433,10 +435,31 @@ export function openCurriculumModal({ type, item, onQuizComplete }) {
         const endpoint =
           type === "COURSE" ? `/api/courses/${item.id}/quiz` : `/api/internships/${item.id}/quiz`;
         try {
-          const result = await api(endpoint, {
-            method: "POST",
-            body: JSON.stringify({ answers })
-          });
+          const result = previewOnly
+            ? (() => {
+                let correctCount = 0;
+                const results = quiz.map((question, index) => {
+                  const selected = answers[index];
+                  const isCorrect = selected === question.correctIndex;
+                  if (isCorrect) correctCount += 1;
+                  return {
+                    selected,
+                    isCorrect,
+                    explanation: question.explanation
+                  };
+                });
+                return {
+                  score: quiz.length ? Math.round((correctCount / quiz.length) * 100) : 0,
+                  correctCount,
+                  total: quiz.length,
+                  passed: quiz.length > 0 && Math.round((correctCount / quiz.length) * 100) >= 67,
+                  results
+                };
+              })()
+            : await api(endpoint, {
+                method: "POST",
+                body: JSON.stringify({ answers })
+              });
           if (!quizForm.isConnected) return;
           const summary = backdrop.querySelector("#quiz-result-summary");
           summary.hidden = false;
@@ -451,7 +474,7 @@ export function openCurriculumModal({ type, item, onQuizComplete }) {
               fb.textContent = `${r.isCorrect ? "Correct:" : "Incorrect:"} ${r.explanation}`;
             }
           });
-          showToast(`Quiz graded: ${result.score}%`);
+          showToast(`${previewOnly ? "Preview" : "Quiz"} graded: ${result.score}%`);
           onQuizComplete?.(result);
         } catch (err) {
           showToast(err.message, true);

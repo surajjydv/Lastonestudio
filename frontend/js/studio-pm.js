@@ -1,19 +1,24 @@
 import { api, esc, getAuthContext, renderAuthStrip, showToast } from "./portal-common.js";
+import { renderCurriculumAdmin } from "./curriculum-admin.js";
 
 let currentUser = null;
 let demoEnabled = false;
 let activeTab = "projects";
+const isAdminRoute = document.body.dataset.adminRoute === "true";
 
 async function init() {
   const ctx = await getAuthContext();
   currentUser = ctx.user;
   demoEnabled = ctx.demoEnabled;
+  if (isAdminRoute && ["OWNER", "ADMIN"].includes(currentUser?.role)) {
+    activeTab = "curriculum";
+  }
   await render();
 }
 
 async function render() {
   renderAuthStrip(document.querySelector("#auth-strip-mount"), currentUser, {
-    allowedRoles: ["OWNER", "ADMIN", "PM", "MENTOR"],
+    allowedRoles: isAdminRoute ? ["OWNER", "ADMIN"] : ["OWNER", "ADMIN", "PM", "MENTOR"],
     demoEnabled,
     onAuthChange: async (user) => {
       currentUser = user;
@@ -22,6 +27,10 @@ async function render() {
   });
 
   const mount = document.querySelector("#pm-dashboard-mount");
+  if (isAdminRoute && !["OWNER", "ADMIN"].includes(currentUser?.role)) {
+    window.location.replace("/studio-pm.html");
+    return;
+  }
   if (!currentUser || !["OWNER", "ADMIN", "PM", "MENTOR"].includes(currentUser.role)) {
     mount.innerHTML = `
       <div class="auth-panel">
@@ -37,8 +46,8 @@ async function render() {
         <div class="portal-card-dark">
           <h3>Role Scopes</h3>
           <p class="muted-note" style="color:#c0c8c0">
-            <strong>OWNER:</strong> Full control, admins, financials, settings &amp; audit.<br />
-            <strong>ADMIN:</strong> Staff management, operations &amp; analytics.<br />
+            <strong>OWNER:</strong> Full control, curriculum, admins, financials, settings &amp; audit.<br />
+            <strong>ADMIN:</strong> Staff management, curriculum content, operations &amp; analytics.<br />
             <strong>PM:</strong> Enquiries, quotes, project breakdowns &amp; task assignments.<br />
             <strong>MENTOR:</strong> Assigned projects, deliverable QA &amp; student evaluations.
           </p>
@@ -73,8 +82,9 @@ async function render() {
   ];
   if (canManageProjects) availableTabs.push({ id: "enquiries", label: "Client Enquiries" });
   if (canScreenTalent) availableTabs.push({ id: "talent", label: "Academy & Internship Screening" });
-  if (isOwnerOrAdmin) {
+  if (isOwnerOrAdmin && isAdminRoute) {
     availableTabs.push({ id: "staff", label: "Staff & Permissions" });
+    availableTabs.push({ id: "curriculum", label: "Course & Internship Content" });
     availableTabs.push({ id: "audit", label: "Audit & Analytics" });
   }
   if (!availableTabs.some((t) => t.id === activeTab)) {
@@ -92,6 +102,8 @@ async function render() {
         <div class="kpi-box"><span>${canManageProjects ? "Open Enquiries" : "Assigned Tasks"}</span><strong>${canManageProjects ? enquiries.filter((e) => e.status !== "CONVERTED").length : tasks.length}</strong></div>
         <div class="kpi-box"><span>${canScreenTalent ? "Internship Screening" : "Role"}</span><strong>${canScreenTalent ? applications.filter((a) => a.status !== "ONBOARDED" && a.status !== "DECLINED").length : esc(currentUser.role)}</strong></div>
       </div>
+
+      ${isOwnerOrAdmin && !isAdminRoute ? '<p><a class="btn-dark" href="/admin">Open Admin Control Center &rarr;</a></p>' : ""}
 
       <div class="portal-tabs" role="tablist">
         ${availableTabs
@@ -121,9 +133,11 @@ async function render() {
       renderEnquiriesTab(body, enquiries, projectCategories, mentors);
     } else if (activeTab === "talent" && canScreenTalent) {
       renderTalentTab(body, applications, enrollments);
-    } else if (activeTab === "staff" && isOwnerOrAdmin) {
+    } else if (activeTab === "staff" && isOwnerOrAdmin && isAdminRoute) {
       await renderStaffTab(body);
-    } else if (activeTab === "audit" && isOwnerOrAdmin) {
+    } else if (activeTab === "curriculum" && isOwnerOrAdmin && isAdminRoute) {
+      await renderCurriculumAdmin(body);
+    } else if (activeTab === "audit" && isOwnerOrAdmin && isAdminRoute) {
       await renderAuditTab(body);
     }
   } catch (err) {

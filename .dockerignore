@@ -1,0 +1,12 @@
+.git
+.next
+node_modules
+**/node_modules
+**/.venv
+**/target
+data
+.env
+.env.*
+!.env.example
+deploy/production.env
+npm-debug.log

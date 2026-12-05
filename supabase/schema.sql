@@ -177,6 +177,16 @@ CREATE TABLE IF NOT EXISTS quiz_attempts (
   created_at TEXT NOT NULL
 );
 
+CREATE TABLE IF NOT EXISTS curriculum_content (
+  target_type TEXT NOT NULL CHECK (target_type IN ('COURSE','INTERNSHIP')),
+  target_id INTEGER NOT NULL,
+  draft_json TEXT,
+  published_json TEXT,
+  updated_by INTEGER REFERENCES users(id) ON DELETE SET NULL,
+  updated_at TEXT NOT NULL,
+  PRIMARY KEY (target_type, target_id)
+);
+
 -- Only the backend table owner uses these objects. Apply to existing installations too.
 ALTER DEFAULT PRIVILEGES IN SCHEMA public REVOKE ALL ON TABLES FROM PUBLIC, anon, authenticated, service_role;
 ALTER DEFAULT PRIVILEGES IN SCHEMA public REVOKE ALL ON SEQUENCES FROM PUBLIC, anon, authenticated, service_role;
@@ -192,7 +202,7 @@ BEGIN
   FOREACH table_name IN ARRAY ARRAY[
     'users', 'sessions', 'courses', 'enrollments', 'internship_tracks',
     'internship_applications', 'enquiries', 'projects', 'tasks', 'audit_events',
-    'platform_settings', 'email_otps', 'google_oauth_states', 'quiz_attempts'
+    'platform_settings', 'email_otps', 'google_oauth_states', 'quiz_attempts', 'curriculum_content'
   ] LOOP
     EXECUTE format('ALTER TABLE public.%I ENABLE ROW LEVEL SECURITY', table_name);
     EXECUTE format('REVOKE ALL ON TABLE public.%I FROM %s', table_name, grantees);
