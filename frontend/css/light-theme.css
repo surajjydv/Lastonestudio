@@ -1253,10 +1253,23 @@ body .package-option,
 body .service-detail-package-card,
 body .campaign-channel-card,
 body .agency-portfolio-card {
+  transform-style: preserve-3d;
   transition: transform .28s cubic-bezier(.2, .7, .2, 1), box-shadow .28s ease, border-color .28s ease;
 }
 
-@media (hover: hover) {
+body .agency-package-card,
+body .agency-benefit-grid article,
+body .portfolio-card {
+  transform-style: preserve-3d;
+  transition: transform .35s cubic-bezier(.2, .7, .2, 1), box-shadow .35s ease;
+}
+
+body .admin-workspace-card {
+  transform-style: preserve-3d;
+  transition: border-color .2s ease, box-shadow .35s ease, transform .35s cubic-bezier(.2, .7, .2, 1);
+}
+
+@media (hover: hover) and (prefers-reduced-motion: no-preference) {
   body .offering-card:hover,
   body .package-option:hover,
   body .service-detail-package-card:hover,
@@ -1264,7 +1277,17 @@ body .agency-portfolio-card {
   body .agency-portfolio-card:hover {
     border-color: #c58b72;
     box-shadow: 0 16px 34px rgb(63 52 41 / 12%);
-    transform: translateY(-4px);
+    transform: perspective(1000px) rotateX(1.5deg) rotateY(-1.5deg) translate3d(0, -4px, 8px);
+  }
+
+  body .agency-package-card:hover,
+  body .agency-package-card:focus-within,
+  body .agency-benefit-grid article:hover,
+  body .portfolio-card:hover,
+  body .portfolio-card:focus-visible,
+  body .admin-workspace-card:hover,
+  body .admin-workspace-card:focus-visible {
+    transform: perspective(1000px) rotateX(1.5deg) rotateY(-1.5deg) translate3d(0, -5px, 8px);
   }
 }
 
@@ -1279,11 +1302,19 @@ body textarea:focus-visible {
 
 body .reveal {
   transition-delay: var(--reveal-delay, 0ms);
+  transform: perspective(1100px) rotateX(1.5deg) translate3d(0, 20px, -8px);
+  transform-origin: center bottom;
+}
+
+body .reveal.is-visible {
+  transform: perspective(1100px) rotateX(0) translate3d(0, 0, 0);
 }
 
 @media (prefers-reduced-motion: reduce) {
-  body .reveal {
+  body .reveal,
+  body .reveal.is-visible {
     transition-delay: 0ms;
+    transform: none;
   }
 
   body .hero-image,
@@ -1315,6 +1346,10 @@ body .reveal {
   body .service-detail-package-card,
   body .campaign-channel-card,
   body .agency-portfolio-card,
+  body .agency-package-card,
+  body .agency-benefit-grid article,
+  body .portfolio-card,
+  body .admin-workspace-card,
   body .cta-primary,
   body .production-button,
   body .submit-button,
