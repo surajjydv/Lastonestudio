@@ -271,8 +271,8 @@
 
 @media (max-width: 520px) {
   .support-chat {
-    right: max(12px, env(safe-area-inset-right));
-    bottom: max(12px, env(safe-area-inset-bottom));
+    right: max(16px, env(safe-area-inset-right));
+    bottom: max(16px, env(safe-area-inset-bottom));
   }
 
   .support-chat-trigger {
@@ -289,7 +289,7 @@
   .support-chat-panel {
     right: 0;
     bottom: 62px;
-    width: min(390px, calc(100vw - 24px));
+    width: min(390px, calc(100vw - 32px));
     height: min(570px, calc(100dvh - 100px));
     min-height: min(390px, calc(100dvh - 100px));
   }
