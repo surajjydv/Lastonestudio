@@ -1,6 +1,8 @@
 const CHAT_API = "/api/support/chat";
 const MAX_MESSAGES = 8;
 
+const LINKABLE_PATHS = /(index\.html#contact|start-project\.html|services\.html|packages\.html|academy\.html|internships\.html|portfolio\.html|about\.html|login\.html|client-portal\.html|student-portal\.html|studio-pm\.html|political-campaign-run\.html|service-enquiry\.html)/g;
+
 function createElement(tag, className, text) {
   const element = document.createElement(tag);
   if (className) element.className = className;
@@ -9,7 +11,7 @@ function createElement(tag, className, text) {
 }
 
 function appendStylesheet() {
-  if (document.querySelector('link[data-support-chat-styles]')) return;
+  if (document.querySelector("link[data-support-chat-styles]")) return;
   const stylesheet = document.createElement("link");
   stylesheet.rel = "stylesheet";
   stylesheet.href = new URL("../css/support-chat.css", import.meta.url).href;
@@ -17,13 +19,76 @@ function appendStylesheet() {
   document.head.append(stylesheet);
 }
 
+function renderTextWithLinks(container, text) {
+  container.replaceChildren();
+  let lastIndex = 0;
+  for (const match of text.matchAll(LINKABLE_PATHS)) {
+    const start = match.index ?? 0;
+    if (start > lastIndex) {
+      container.append(document.createTextNode(text.slice(lastIndex, start)));
+    }
+    const link = createElement("a", "support-chat-link", match[0]);
+    link.href = match[0];
+    container.append(link);
+    lastIndex = start + match[0].length;
+  }
+  if (lastIndex < text.length) {
+    container.append(document.createTextNode(text.slice(lastIndex)));
+  }
+}
+
 function addMessage(list, role, text) {
   const item = createElement("li", `support-chat-message support-chat-message-${role}`);
   item.setAttribute("aria-label", role === "assistant" ? "Studio Assistant" : "You");
-  item.textContent = text;
+  if (role === "assistant") renderTextWithLinks(item, text);
+  else item.textContent = text;
   list.append(item);
   list.scrollTop = list.scrollHeight;
   return item;
+}
+
+function addTypingIndicator(list) {
+  const item = createElement("li", "support-chat-message support-chat-message-assistant support-chat-typing");
+  item.setAttribute("aria-label", "Studio Assistant is typing");
+  item.append(createElement("span"), createElement("span"), createElement("span"));
+  list.append(item);
+  list.scrollTop = list.scrollHeight;
+  return item;
+}
+
+function typeAssistantReply(list, text) {
+  const reducedMotion = window.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
+  if (reducedMotion || text.length <= 2) {
+    return Promise.resolve(addMessage(list, "assistant", text));
+  }
+
+  return new Promise((resolve) => {
+    const item = createElement("li", "support-chat-message support-chat-message-assistant");
+    item.setAttribute("aria-label", "Studio Assistant");
+    const textNode = document.createTextNode("");
+    const cursor = createElement("span", "support-chat-cursor");
+    cursor.setAttribute("aria-hidden", "true");
+    item.append(textNode, cursor);
+    list.append(item);
+
+    const step = text.length > 260 ? 5 : text.length > 120 ? 3 : 2;
+    let index = 0;
+
+    function tick() {
+      index = Math.min(text.length, index + step);
+      textNode.textContent = text.slice(0, index);
+      list.scrollTop = list.scrollHeight;
+      if (index < text.length) {
+        setTimeout(tick, 18);
+      } else {
+        renderTextWithLinks(item, text);
+        list.scrollTop = list.scrollHeight;
+        resolve(item);
+      }
+    }
+
+    tick();
+  });
 }
 
 function initializeSupportChat() {
@@ -51,25 +116,26 @@ function initializeSupportChat() {
   const headerCopy = createElement("div", "support-chat-header-copy");
   const title = createElement("h2", "", "Studio Assistant");
   title.id = "support-chat-title";
-  headerCopy.append(title, createElement("p", "", "Services, pricing, Academy and internships"));
+  headerCopy.append(title, createElement("p", "", "PR, Campaigns, Services, Academy & Internships"));
   const closeButton = createElement("button", "support-chat-close", "Close");
   closeButton.type = "button";
   closeButton.setAttribute("aria-label", "Close support chat");
   header.append(headerCopy, closeButton);
 
-  const status = createElement("p", "support-chat-status", "Quick help is available. Avoid sharing passwords or private details.");
+  const status = createElement("p", "support-chat-status", "Ask in English or Hindi. Avoid sharing passwords or private details.");
   status.setAttribute("role", "status");
   const messages = createElement("ol", "support-chat-messages");
   messages.setAttribute("aria-label", "Chat messages");
   messages.setAttribute("aria-live", "polite");
   messages.setAttribute("aria-relevant", "additions");
-  addMessage(messages, "assistant", "Hi! I can help you find services, pricing, campaign support, courses or internship information.");
+  addMessage(messages, "assistant", "Hi! / नमस्ते! Ask me anything about PR, Political Campaigns, Ads, Video Editing, pricing, Free/Paid courses, or internships.");
 
   const suggestions = createElement("div", "support-chat-suggestions");
   suggestions.setAttribute("aria-label", "Suggested questions");
   [
     "What services do you offer?",
-    "How does pricing work?",
+    "Hindi me baat karo",
+    "Pricing & campaigns?",
     "Tell me about internships"
   ].forEach((question) => {
     const suggestion = createElement("button", "", question);
@@ -98,7 +164,7 @@ function initializeSupportChat() {
   input.maxLength = 1000;
   input.autocomplete = "off";
   input.required = true;
-  input.placeholder = "Ask us a question...";
+  input.placeholder = "Ask in English or Hindi...";
   input.setAttribute("aria-label", "Your message");
   const sendButton = createElement("button", "support-chat-send", "Send");
   sendButton.type = "submit";
@@ -130,7 +196,8 @@ function initializeSupportChat() {
     isSending = true;
     sendButton.disabled = true;
     input.disabled = true;
-    status.textContent = "Finding the right information...";
+    status.textContent = "Typing...";
+    const typingIndicator = addTypingIndicator(messages);
 
     try {
       const response = await fetch(CHAT_API, {
@@ -142,12 +209,15 @@ function initializeSupportChat() {
       const payload = await response.json().catch(() => ({}));
       if (!response.ok) throw new Error(payload.error || "The support service is unavailable.");
       if (typeof payload.reply !== "string" || !payload.reply.trim()) throw new Error("The support service returned an empty reply.");
-      addMessage(messages, "assistant", payload.reply.trim());
-      conversation.push({ role: "model", text: payload.reply.trim() });
+      const replyText = payload.reply.trim();
+      typingIndicator.remove();
+      await typeAssistantReply(messages, replyText);
+      conversation.push({ role: "model", text: replyText });
       conversation = conversation.slice(-MAX_MESSAGES);
       status.textContent = payload.notice || (payload.mode === "ai" ? "Answered with Gemini AI." : "Quick-help mode.");
     } catch (error) {
-      addMessage(messages, "assistant", "I couldn't get an answer just now. Please try again or use the Contact link below to reach the studio.");
+      typingIndicator.remove();
+      await typeAssistantReply(messages, "I couldn't get an answer just now. Please try again or use index.html#contact to reach the studio.");
       status.textContent = error.message;
     } finally {
       isSending = false;

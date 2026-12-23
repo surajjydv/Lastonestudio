@@ -179,6 +179,43 @@ test("Support chat provides transparent quick help when no Gemini key is configu
   assert.match(result.notice, /not configured/);
 });
 
+test("Support chat switches to Hindi, persists language, answers site topics, and handles gibberish", async () => {
+  const hindiSwitch = await generateSupportChatReply(
+    [{ role: "user", text: "ABY TU HINDI ME BAAT R" }],
+    {},
+    { env: {} }
+  );
+  assert.equal(hindiSwitch.language, "hi");
+  assert.match(hindiSwitch.reply, /हिंदी/);
+
+  const hindiFollowup = await generateSupportChatReply(
+    [
+      { role: "user", text: "hindi me baat kr" },
+      { role: "model", text: hindiSwitch.reply },
+      { role: "user", text: "Reels editing rate?" }
+    ],
+    {},
+    { env: {} }
+  );
+  assert.equal(hindiFollowup.language, "hi");
+  assert.match(hindiFollowup.reply, /₹999/);
+
+  const politicalHindi = await generateSupportChatReply(
+    [{ role: "user", text: "Political campaign me kya milega?" }],
+    {},
+    { env: {} }
+  );
+  assert.equal(politicalHindi.language, "hi");
+  assert.match(politicalHindi.reply, /₹24,999/);
+
+  const unclear = await generateSupportChatReply(
+    [{ role: "user", text: "CH HJGJVGFJG KUJGJ" }],
+    {},
+    { env: {} }
+  );
+  assert.match(unclear.reply, /Try asking something like/);
+});
+
 test("Support chat endpoint validates turns and answers with public catalog data in fallback mode", async () => {
   const previousApiKey = process.env.GEMINI_API_KEY;
   delete process.env.GEMINI_API_KEY;
