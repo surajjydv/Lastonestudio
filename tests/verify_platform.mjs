@@ -900,6 +900,19 @@ test("All local HTML href and src targets exist on disk", () => {
   assert.deepEqual(missing, []);
 });
 
+test("Every HTML page loads the support chat", () => {
+  const frontendDir = path.join(process.cwd(), "frontend");
+  const htmlFiles = fs.readdirSync(frontendDir).filter((file) => file.endsWith(".html"));
+  const chatLoader = /<script\b[^>]*\bsrc="js\/(?:script\.js|admin-pages\.js|support-chat\.js)"/;
+
+  assert.match(fs.readFileSync(path.join(frontendDir, "js", "script.js"), "utf8"), /import\("\.\/support-chat\.js"\)/);
+  assert.match(fs.readFileSync(path.join(frontendDir, "js", "admin-pages.js"), "utf8"), /import\("\.\/support-chat\.js"\)/);
+  for (const file of htmlFiles) {
+    const content = fs.readFileSync(path.join(frontendDir, file), "utf8");
+    assert.match(content, chatLoader, `${file} should load the support chat directly or through a shared page script`);
+  }
+});
+
 test("Security: case-insensitive path blocking, malformed URI, CSRF, and logout invalidation", async (t) => {
   const { server, db, baseUrl } = await startTestServer();
   t.after(() => {

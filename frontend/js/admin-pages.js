@@ -1,5 +1,9 @@
 import { api, esc, getAuthContext, renderAuthStrip, showToast } from "./portal-common.js";
 
+import("./support-chat.js").catch((error) => {
+  console.error("Unable to load the studio support chat.", error);
+});
+
 const page = document.body.dataset.adminPage;
 const pageTitles = {
   dashboard: "Admin Dashboard",
