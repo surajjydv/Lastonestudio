@@ -774,6 +774,7 @@ test("All local HTML href and src targets exist on disk", () => {
   const missing = [];
   for (const file of htmlFiles) {
     const content = fs.readFileSync(path.join(frontendDir, file), "utf8");
+    assert.match(content, /<link rel="stylesheet" href="css\/light-theme\.css"\s*\/?>/, `${file} should load the site-wide light theme`);
     for (const match of content.matchAll(/(?:href|src)="([^"#?]+)"/g)) {
       const target = match[1];
       if (!target.startsWith("http") && !target.startsWith("mailto:") && !fs.existsSync(path.join(frontendDir, target))) {
