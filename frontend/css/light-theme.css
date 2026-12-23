@@ -1277,7 +1277,15 @@ body textarea:focus-visible {
   outline-offset: 3px;
 }
 
+body .reveal {
+  transition-delay: var(--reveal-delay, 0ms);
+}
+
 @media (prefers-reduced-motion: reduce) {
+  body .reveal {
+    transition-delay: 0ms;
+  }
+
   body .hero-image,
   body .production-hero-image,
   body .campaign-detail-image,

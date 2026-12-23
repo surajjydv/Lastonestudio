@@ -24,6 +24,7 @@ import {
 } from "../../frontend/js/service-catalog.js";
 import { sendEmailOtp, verifyEmailOtp } from "./auth-services.js";
 import { isResendConfigured } from "./mailer.js";
+import { generateSupportChatReply } from "./support-chat.js";
 
 const rateBuckets = new Map();
 const RATE_WINDOW_MS = 60_000;
@@ -44,10 +45,13 @@ function checkRateLimit(req, pathname) {
     pathname === "/api/auth/password-reset/confirm" ||
     pathname === "/api/auth/google/start" ||
     pathname === "/api/enquiries" ||
-    pathname === "/api/internships/apply";
+    pathname === "/api/internships/apply" ||
+    pathname === "/api/support/chat";
   if (!isSensitive) return true;
 
-  const limit = Number(process.env.RATE_LIMIT_MAX || 30);
+  const limit = pathname === "/api/support/chat"
+    ? Number(process.env.SUPPORT_CHAT_RATE_LIMIT_MAX || 8)
+    : Number(process.env.RATE_LIMIT_MAX || 30);
   const ip = req.socket?.remoteAddress || "unknown";
   const key = `${ip}:${pathname}`;
   const now = Date.now();
@@ -737,6 +741,69 @@ export async function handleApiRequest(req, res, db, url, mailer) {
     // --- PUBLIC CATALOGS ---
     if (method === "GET" && pathname === "/api/services") {
       return json(res, 200, await getServiceCatalog(db));
+    }
+
+    if (method === "POST" && pathname === "/api/support/chat") {
+      const body = await readJsonBody(req);
+      if (!Array.isArray(body.messages) || body.messages.length < 1 || body.messages.length > 8) {
+        return json(res, 400, { error: "Send between 1 and 8 recent chat messages." });
+      }
+      const messages = [];
+      for (const message of body.messages) {
+        if (!message || !["user", "model"].includes(message.role) || typeof message.text !== "string") {
+          return json(res, 400, { error: "Chat messages must contain a user or assistant role and text." });
+        }
+        const text = message.text.trim();
+        if (!text || text.length > 1000) {
+          return json(res, 400, { error: "Each chat message must contain 1 to 1000 characters." });
+        }
+        messages.push({ role: message.role, text });
+      }
+      if (messages[messages.length - 1].role !== "user") {
+        return json(res, 400, { error: "The latest chat message must be from the visitor." });
+      }
+
+      const [catalog, courses, internshipTracks] = await Promise.all([
+        getServiceCatalog(db),
+        db.prepare("SELECT title, category, format, duration_weeks, access_type, price_inr FROM courses ORDER BY id ASC LIMIT 40").all(),
+        db.prepare("SELECT title, division, eligibility, compensation_terms FROM internship_tracks ORDER BY id ASC LIMIT 20").all()
+      ]);
+      const publicContext = {
+        services: catalog.services.map((service) => ({
+          name: service.name,
+          category: service.categoryLabel,
+          price: service.priceLabel,
+          description: String(service.shortDescription || "").slice(0, 240)
+        })),
+        packages: catalog.servicePackages.map((servicePackage) => ({
+          title: servicePackage.title,
+          pricingNote: servicePackage.priceNote,
+          plans: (servicePackage.plans || []).map((plan) => ({ name: plan.name, price: plan.priceLabel }))
+        })),
+        courses: courses.map((course) => ({
+          title: course.title,
+          category: course.category,
+          format: course.format,
+          durationWeeks: course.duration_weeks,
+          access: course.access_type === "FREE" ? "Free" : `INR ${Number(course.price_inr).toLocaleString("en-IN")}`
+        })),
+        internshipTracks: internshipTracks.map((track) => ({
+          title: track.title,
+          division: track.division,
+          eligibility: track.eligibility,
+          terms: track.compensation_terms
+        })),
+        pages: {
+          services: "services.html",
+          pricing: "packages.html",
+          campaigns: "political-campaign-run.html",
+          academy: "academy.html",
+          internships: "internships.html",
+          contact: "index.html#contact",
+          enquiry: "service-enquiry.html"
+        }
+      };
+      return json(res, 200, await generateSupportChatReply(messages, publicContext));
     }
 
     if (method === "GET" && pathname === "/api/courses") {
