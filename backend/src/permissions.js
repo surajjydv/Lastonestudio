@@ -34,11 +34,6 @@ const ROLE_PERMISSIONS = {
     "internships.screen"
   ]),
   ADMIN: new Set([
-    "users.read",
-    "users.manage_staff",
-    "settings.read",
-    "analytics.operational",
-    "audit.read",
     "enquiries.read",
     "enquiries.quote",
     "enquiries.convert",
@@ -47,9 +42,7 @@ const ROLE_PERMISSIONS = {
     "projects.assign_mentor",
     "tasks.create",
     "tasks.assign",
-    "tasks.review",
-    "academy.evaluate",
-    "internships.screen"
+    "tasks.review"
   ]),
   PM: new Set([
     "enquiries.read",

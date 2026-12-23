@@ -210,6 +210,172 @@ function requirePermission(user, permission, res) {
   return true;
 }
 
+const SERVICE_CATALOG_OVERRIDES_KEY = "service_catalog_overrides";
+const MAX_CATALOG_PRICE_INR = 100_000_000;
+
+async function loadServiceCatalogOverrides(db) {
+  const setting = await db
+    .prepare("SELECT value FROM platform_settings WHERE key = ?")
+    .get(SERVICE_CATALOG_OVERRIDES_KEY);
+  return setting
+    ? JSON.parse(setting.value)
+    : { services: {}, packageBuilderItems: {}, packages: {} };
+}
+
+function formatInr(value) {
+  return Number(value).toLocaleString("en-IN");
+}
+
+function servicePriceLabel(item, price) {
+  if (price == null) return "Custom quotation";
+  const suffix = String(item.priceLabel || "").replace(/^Starting at\s*₹[\d,]*/, "");
+  return `Starting at ₹${formatInr(price)}${suffix}`;
+}
+
+function packagePriceLabel(plan, minPriceInr, maxPriceInr) {
+  const suffix = String(plan.priceLabel || "").replace(/^₹[\d,]+(?:[–-]₹[\d,]+)?/, "");
+  const minimum = `₹${formatInr(minPriceInr)}`;
+  return `${minimum}${maxPriceInr == null ? "" : `–₹${formatInr(maxPriceInr)}`}${suffix}`;
+}
+
+async function getServiceCatalog(db) {
+  const overrides = await loadServiceCatalogOverrides(db);
+  const services = SERVICE_ITEMS.map((item) => {
+    if (!Object.prototype.hasOwnProperty.call(overrides.services || {}, item.id)) return item;
+    const startingPriceInr = overrides.services[item.id];
+    return { ...item, startingPriceInr, priceLabel: servicePriceLabel(item, startingPriceInr) };
+  });
+  const packageBuilderItems = PACKAGE_BUILDER_ITEMS.map((item) => {
+    if (!Object.prototype.hasOwnProperty.call(overrides.packageBuilderItems || {}, item.id)) return item;
+    const unitPriceInr = overrides.packageBuilderItems[item.id];
+    return {
+      ...item,
+      unitPriceInr,
+      quoteOnly: unitPriceInr == null
+    };
+  });
+  const servicePackages = SERVICE_PACKAGES.map((servicePackage) => ({
+    ...servicePackage,
+    plans: (servicePackage.plans || []).map((plan, index) => {
+      const saved = overrides.packages?.[servicePackage.pillarId]?.[index];
+      if (!saved) return plan;
+      return {
+        ...plan,
+        minPriceInr: saved.minPriceInr,
+        ...(saved.maxPriceInr == null ? {} : { maxPriceInr: saved.maxPriceInr }),
+        priceLabel: packagePriceLabel(plan, saved.minPriceInr, saved.maxPriceInr)
+      };
+    })
+  }));
+  return { categories: SERVICE_CATEGORIES, agencyPillars: AGENCY_SERVICE_PILLARS, services, servicePackages, packageBuilderItems };
+}
+
+async function saveServiceCatalogOverrides(db, user, overrides, targetType, targetId, details) {
+  await withTransaction(db, async () => {
+    await db.prepare(
+      `INSERT INTO platform_settings (key, value, updated_at)
+       VALUES (?, ?, ?)
+       ON CONFLICT(key) DO UPDATE SET value = excluded.value, updated_at = excluded.updated_at`
+    ).run(SERVICE_CATALOG_OVERRIDES_KEY, JSON.stringify(overrides), new Date().toISOString());
+    await recordAuditEvent(db, {
+      actorUserId: user.id,
+      actorRole: user.role,
+      action: "SERVICE_CATALOG_UPDATED",
+      targetType,
+      targetId,
+      details
+    });
+  });
+}
+
+function formatAdminCourse(course) {
+  return {
+    id: course.id,
+    slug: course.slug,
+    title: course.title,
+    category: course.category,
+    format: course.format,
+    durationWeeks: course.duration_weeks,
+    accessType: course.access_type,
+    priceInr: Number(course.price_inr),
+    modules: JSON.parse(course.modules_json),
+    assignmentPrompt: course.assignment_prompt
+  };
+}
+
+function normalizeCourseInput(body, existing = {}) {
+  const value = (key, fallback) => body[key] === undefined ? fallback : body[key];
+  const course = {
+    slug: String(value("slug", existing.slug || "")).trim().toLowerCase(),
+    title: String(value("title", existing.title || "")).trim(),
+    category: String(value("category", existing.category || "")).trim(),
+    format: String(value("format", existing.format || "")).trim(),
+    durationWeeks: Number(value("durationWeeks", existing.duration_weeks)),
+    accessType: String(value("accessType", existing.access_type || "PAID")).toUpperCase(),
+    priceInr: Number(value("priceInr", existing.price_inr)),
+    modules: value("modules", existing.modules_json ? JSON.parse(existing.modules_json) : []),
+    assignmentPrompt: String(value("assignmentPrompt", existing.assignment_prompt || "")).trim()
+  };
+  if (!/^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(course.slug) || course.slug.length > 100) {
+    return { error: "Use a unique lowercase slug with letters, numbers, and hyphens." };
+  }
+  if (!course.title || course.title.length > 160 || !course.category || course.category.length > 80 ||
+      !course.format || course.format.length > 80) {
+    return { error: "Course title, category, and format are required and must be within their length limits." };
+  }
+  if (!Number.isInteger(course.durationWeeks) || course.durationWeeks < 1 || course.durationWeeks > 104) {
+    return { error: "Course duration must be between 1 and 104 weeks." };
+  }
+  if (!["FREE", "PAID"].includes(course.accessType) || !Number.isInteger(course.priceInr) ||
+      course.priceInr < 0 || course.priceInr > MAX_CATALOG_PRICE_INR) {
+    return { error: "Choose FREE or PAID access and a valid INR price." };
+  }
+  if (course.accessType === "FREE") course.priceInr = 0;
+  if (!Array.isArray(course.modules) || !course.modules.length || course.modules.length > 30 ||
+      course.modules.some((module) => typeof module !== "string" || !module.trim() || module.trim().length > 180)) {
+    return { error: "Add between 1 and 30 course modules (up to 180 characters each)." };
+  }
+  course.modules = course.modules.map((module) => module.trim());
+  if (!course.assignmentPrompt || course.assignmentPrompt.length > 4000) {
+    return { error: "Assignment brief is required and must be no more than 4000 characters." };
+  }
+  return { course };
+}
+
+function formatAdminInternshipTrack(track) {
+  return {
+    id: track.id,
+    slug: track.slug,
+    title: track.title,
+    division: track.division,
+    eligibility: track.eligibility,
+    compensationTerms: track.compensation_terms,
+    assessmentPrompt: track.assessment_prompt
+  };
+}
+
+function normalizeInternshipTrackInput(body, existing = {}) {
+  const value = (key, fallback) => body[key] === undefined ? fallback : body[key];
+  const track = {
+    slug: String(value("slug", existing.slug || "")).trim().toLowerCase(),
+    title: String(value("title", existing.title || "")).trim(),
+    division: String(value("division", existing.division || "")).trim(),
+    eligibility: String(value("eligibility", existing.eligibility || "")).trim(),
+    compensationTerms: String(value("compensationTerms", existing.compensation_terms || "")).trim(),
+    assessmentPrompt: String(value("assessmentPrompt", existing.assessment_prompt || "")).trim()
+  };
+  if (!/^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(track.slug) || track.slug.length > 100) {
+    return { error: "Use a unique lowercase slug with letters, numbers, and hyphens." };
+  }
+  if (!track.title || track.title.length > 160 || !track.division || track.division.length > 100 ||
+      !track.eligibility || track.eligibility.length > 1500 ||
+      !track.compensationTerms || track.compensationTerms.length > 1500 ||
+      !track.assessmentPrompt || track.assessmentPrompt.length > 2000) {
+    return { error: "All track fields are required and must be within their length limits." };
+  }
+  return { track };
+}
+
 export async function handleApiRequest(req, res, db, url, mailer) {
   const method = req.method || "GET";
   const pathname = url.pathname;
@@ -570,13 +736,7 @@ export async function handleApiRequest(req, res, db, url, mailer) {
 
     // --- PUBLIC CATALOGS ---
     if (method === "GET" && pathname === "/api/services") {
-      return json(res, 200, {
-        categories: SERVICE_CATEGORIES,
-        agencyPillars: AGENCY_SERVICE_PILLARS,
-        services: SERVICE_ITEMS,
-        servicePackages: SERVICE_PACKAGES,
-        packageBuilderItems: PACKAGE_BUILDER_ITEMS
-      });
+      return json(res, 200, await getServiceCatalog(db));
     }
 
     if (method === "GET" && pathname === "/api/courses") {
@@ -1539,9 +1699,216 @@ export async function handleApiRequest(req, res, db, url, mailer) {
       return json(res, 200, { ok: true, status });
     }
 
-    // --- OWNER & ADMIN MANAGEMENT ---
+    // --- OWNER MANAGEMENT ---
+    if (method === "GET" && pathname === "/api/admin/catalog") {
+      if (!requireRole(user, ["OWNER"], res)) return;
+      return json(res, 200, await getServiceCatalog(db));
+    }
+
+    const servicePriceMatch = pathname.match(/^\/api\/admin\/catalog\/services\/([a-z0-9-]+)$/);
+    if (method === "PATCH" && servicePriceMatch) {
+      if (!requireRole(user, ["OWNER"], res)) return;
+      const serviceId = servicePriceMatch[1];
+      const service = SERVICE_ITEMS.find((item) => item.id === serviceId);
+      if (!service) return json(res, 404, { error: "Service not found." });
+      const body = await readJsonBody(req);
+      const rawPrice = body.startingPriceInr;
+      const price = rawPrice === null || rawPrice === "" ? null : Number(rawPrice);
+      if (price !== null && (!Number.isInteger(price) || price < 0 || price > MAX_CATALOG_PRICE_INR)) {
+        return json(res, 400, { error: `Enter a whole-number INR price from 0 to ${MAX_CATALOG_PRICE_INR}.` });
+      }
+
+      const overrides = await loadServiceCatalogOverrides(db);
+      overrides.services ||= {};
+      overrides.packageBuilderItems ||= {};
+      overrides.services[serviceId] = price;
+      if (PACKAGE_BUILDER_ITEMS.some((item) => item.id === serviceId)) {
+        overrides.packageBuilderItems[serviceId] = price;
+      }
+      await saveServiceCatalogOverrides(db, user, overrides, "service", serviceId, { startingPriceInr: price });
+      return json(res, 200, await getServiceCatalog(db));
+    }
+
+    const packagePriceMatch = pathname.match(/^\/api\/admin\/catalog\/packages\/([a-z0-9-]+)\/(\d+)$/);
+    if (method === "PATCH" && packagePriceMatch) {
+      if (!requireRole(user, ["OWNER"], res)) return;
+      const [, pillarId, planIndexText] = packagePriceMatch;
+      const planIndex = Number(planIndexText);
+      const servicePackage = SERVICE_PACKAGES.find((item) => item.pillarId === pillarId);
+      const plan = servicePackage?.plans?.[planIndex];
+      if (!plan) return json(res, 404, { error: "Package plan not found." });
+      const body = await readJsonBody(req);
+      const minPriceInr = Number(body.minPriceInr);
+      const maxPriceInr = body.maxPriceInr === null || body.maxPriceInr === "" || body.maxPriceInr === undefined
+        ? null
+        : Number(body.maxPriceInr);
+      if (!Number.isInteger(minPriceInr) || minPriceInr < 0 || minPriceInr > MAX_CATALOG_PRICE_INR ||
+          (maxPriceInr !== null && (!Number.isInteger(maxPriceInr) || maxPriceInr < minPriceInr || maxPriceInr > MAX_CATALOG_PRICE_INR))) {
+        return json(res, 400, { error: "Enter a valid INR price range; the maximum must be at least the minimum." });
+      }
+
+      const overrides = await loadServiceCatalogOverrides(db);
+      overrides.packages ||= {};
+      overrides.packages[pillarId] ||= {};
+      overrides.packages[pillarId][planIndex] = { minPriceInr, maxPriceInr };
+      await saveServiceCatalogOverrides(db, user, overrides, "service_package", `${pillarId}:${planIndex}`, {
+        minPriceInr,
+        maxPriceInr
+      });
+      return json(res, 200, await getServiceCatalog(db));
+    }
+
+    if (method === "GET" && pathname === "/api/admin/courses") {
+      if (!requireRole(user, ["OWNER"], res)) return;
+      const courses = await db.prepare("SELECT * FROM courses ORDER BY id ASC").all();
+      return json(res, 200, { courses: courses.map(formatAdminCourse) });
+    }
+
+    if (method === "POST" && pathname === "/api/admin/courses") {
+      if (!requireRole(user, ["OWNER"], res)) return;
+      const body = await readJsonBody(req);
+      const result = normalizeCourseInput(body);
+      if (result.error) return json(res, 400, { error: result.error });
+      const { course } = result;
+      if (await db.prepare("SELECT id FROM courses WHERE slug = ?").get(course.slug)) {
+        return json(res, 409, { error: "A course with this slug already exists." });
+      }
+      const created = await withTransaction(db, async () => {
+        const inserted = await db.prepare(
+          `INSERT INTO courses (slug, title, category, format, duration_weeks, access_type, price_inr, modules_json, assignment_prompt)
+           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`
+        ).run(
+          course.slug,
+          course.title,
+          course.category,
+          course.format,
+          course.durationWeeks,
+          course.accessType,
+          course.priceInr,
+          JSON.stringify(course.modules),
+          course.assignmentPrompt
+        );
+        await recordAuditEvent(db, {
+          actorUserId: user.id,
+          actorRole: user.role,
+          action: "COURSE_CREATED",
+          targetType: "course",
+          targetId: inserted.lastInsertRowid,
+          details: { slug: course.slug, title: course.title }
+        });
+        return await db.prepare("SELECT * FROM courses WHERE id = ?").get(inserted.lastInsertRowid);
+      });
+      return json(res, 201, { course: formatAdminCourse(created) });
+    }
+
+    const adminCourseMatch = pathname.match(/^\/api\/admin\/courses\/(\d+)$/);
+    if (method === "PATCH" && adminCourseMatch) {
+      if (!requireRole(user, ["OWNER"], res)) return;
+      const courseId = Number(adminCourseMatch[1]);
+      const existing = await db.prepare("SELECT * FROM courses WHERE id = ?").get(courseId);
+      if (!existing) return json(res, 404, { error: "Course not found." });
+      const body = await readJsonBody(req);
+      const result = normalizeCourseInput(body, existing);
+      if (result.error) return json(res, 400, { error: result.error });
+      const { course } = result;
+      if (await db.prepare("SELECT id FROM courses WHERE slug = ? AND id != ?").get(course.slug, courseId)) {
+        return json(res, 409, { error: "A course with this slug already exists." });
+      }
+      const updated = await withTransaction(db, async () => {
+        await db.prepare(
+          `UPDATE courses SET slug = ?, title = ?, category = ?, format = ?, duration_weeks = ?,
+           access_type = ?, price_inr = ?, modules_json = ?, assignment_prompt = ? WHERE id = ?`
+        ).run(
+          course.slug,
+          course.title,
+          course.category,
+          course.format,
+          course.durationWeeks,
+          course.accessType,
+          course.priceInr,
+          JSON.stringify(course.modules),
+          course.assignmentPrompt,
+          courseId
+        );
+        await recordAuditEvent(db, {
+          actorUserId: user.id,
+          actorRole: user.role,
+          action: "COURSE_UPDATED",
+          targetType: "course",
+          targetId: courseId,
+          details: { slug: course.slug, title: course.title }
+        });
+        return await db.prepare("SELECT * FROM courses WHERE id = ?").get(courseId);
+      });
+      return json(res, 200, { course: formatAdminCourse(updated) });
+    }
+
+    if (method === "GET" && pathname === "/api/admin/internship-tracks") {
+      if (!requireRole(user, ["OWNER"], res)) return;
+      const tracks = await db.prepare("SELECT * FROM internship_tracks ORDER BY id ASC").all();
+      return json(res, 200, { tracks: tracks.map(formatAdminInternshipTrack) });
+    }
+
+    if (method === "POST" && pathname === "/api/admin/internship-tracks") {
+      if (!requireRole(user, ["OWNER"], res)) return;
+      const body = await readJsonBody(req);
+      const result = normalizeInternshipTrackInput(body);
+      if (result.error) return json(res, 400, { error: result.error });
+      const { track } = result;
+      if (await db.prepare("SELECT id FROM internship_tracks WHERE slug = ?").get(track.slug)) {
+        return json(res, 409, { error: "An internship track with this slug already exists." });
+      }
+      const created = await withTransaction(db, async () => {
+        const inserted = await db.prepare(
+          `INSERT INTO internship_tracks (slug, title, division, eligibility, compensation_terms, assessment_prompt)
+           VALUES (?, ?, ?, ?, ?, ?)`
+        ).run(track.slug, track.title, track.division, track.eligibility, track.compensationTerms, track.assessmentPrompt);
+        await recordAuditEvent(db, {
+          actorUserId: user.id,
+          actorRole: user.role,
+          action: "INTERNSHIP_TRACK_CREATED",
+          targetType: "internship_track",
+          targetId: inserted.lastInsertRowid,
+          details: { slug: track.slug, title: track.title }
+        });
+        return await db.prepare("SELECT * FROM internship_tracks WHERE id = ?").get(inserted.lastInsertRowid);
+      });
+      return json(res, 201, { track: formatAdminInternshipTrack(created) });
+    }
+
+    const adminTrackMatch = pathname.match(/^\/api\/admin\/internship-tracks\/(\d+)$/);
+    if (method === "PATCH" && adminTrackMatch) {
+      if (!requireRole(user, ["OWNER"], res)) return;
+      const trackId = Number(adminTrackMatch[1]);
+      const existing = await db.prepare("SELECT * FROM internship_tracks WHERE id = ?").get(trackId);
+      if (!existing) return json(res, 404, { error: "Internship track not found." });
+      const body = await readJsonBody(req);
+      const result = normalizeInternshipTrackInput(body, existing);
+      if (result.error) return json(res, 400, { error: result.error });
+      const { track } = result;
+      if (await db.prepare("SELECT id FROM internship_tracks WHERE slug = ? AND id != ?").get(track.slug, trackId)) {
+        return json(res, 409, { error: "An internship track with this slug already exists." });
+      }
+      const updated = await withTransaction(db, async () => {
+        await db.prepare(
+          `UPDATE internship_tracks SET slug = ?, title = ?, division = ?, eligibility = ?,
+           compensation_terms = ?, assessment_prompt = ? WHERE id = ?`
+        ).run(track.slug, track.title, track.division, track.eligibility, track.compensationTerms, track.assessmentPrompt, trackId);
+        await recordAuditEvent(db, {
+          actorUserId: user.id,
+          actorRole: user.role,
+          action: "INTERNSHIP_TRACK_UPDATED",
+          targetType: "internship_track",
+          targetId: trackId,
+          details: { slug: track.slug, title: track.title }
+        });
+        return await db.prepare("SELECT * FROM internship_tracks WHERE id = ?").get(trackId);
+      });
+      return json(res, 200, { track: formatAdminInternshipTrack(updated) });
+    }
+
     if (method === "GET" && pathname === "/api/admin/users") {
-      if (!requirePermission(user, "users.read", res)) return;
+      if (!requireRole(user, ["OWNER"], res)) return;
       const rows = await db
         .prepare("SELECT id, name, email, role, skills_json, availability_hours, portfolio_url, created_at FROM users ORDER BY id ASC")
         .all();
@@ -1552,7 +1919,7 @@ export async function handleApiRequest(req, res, db, url, mailer) {
     }
 
     if (method === "POST" && pathname === "/api/admin/users") {
-      if (!requirePermission(user, "users.manage_staff", res)) return;
+      if (!requireRole(user, ["OWNER"], res)) return;
       const body = await readJsonBody(req);
       const name = String(body.name || "").trim();
       const email = String(body.email || "").trim().toLowerCase();
@@ -1597,7 +1964,7 @@ export async function handleApiRequest(req, res, db, url, mailer) {
 
     const roleUpdateMatch = pathname.match(/^\/api\/admin\/users\/(\d+)\/role$/);
     if (method === "PATCH" && roleUpdateMatch) {
-      if (!requirePermission(user, "users.manage_staff", res)) return;
+      if (!requireRole(user, ["OWNER"], res)) return;
       const targetId = Number(roleUpdateMatch[1]);
       const body = await readJsonBody(req);
       const nextRole = String(body.role || "").toUpperCase();
@@ -1628,7 +1995,7 @@ export async function handleApiRequest(req, res, db, url, mailer) {
     }
 
     if (method === "GET" && pathname === "/api/admin/audit") {
-      if (!requirePermission(user, "audit.read", res)) return;
+      if (!requireRole(user, ["OWNER"], res)) return;
       const events = (await db
         .prepare(
           `SELECT a.*, u.name AS actor_name, u.email AS actor_email
@@ -1654,7 +2021,7 @@ export async function handleApiRequest(req, res, db, url, mailer) {
     }
 
     if (method === "GET" && pathname === "/api/admin/analytics") {
-      if (!requirePermission(user, "analytics.operational", res)) return;
+      if (!requireRole(user, ["OWNER"], res)) return;
       const includeFinancial = hasPermission(user, "analytics.financial");
       const usersByRole = await db.prepare("SELECT role, COUNT(*) AS count FROM users GROUP BY role").all();
       const projectsByCategory = await db.prepare("SELECT category, COUNT(*) AS count FROM projects GROUP BY category").all();
@@ -1676,13 +2043,13 @@ export async function handleApiRequest(req, res, db, url, mailer) {
     }
 
     if (method === "GET" && pathname === "/api/admin/settings") {
-      if (!requirePermission(user, "settings.read", res)) return;
+      if (!requireRole(user, ["OWNER"], res)) return;
       const rows = await db.prepare("SELECT key, value, updated_at FROM platform_settings ORDER BY key ASC").all();
       return json(res, 200, { settings: rows });
     }
 
     if (method === "PATCH" && pathname === "/api/admin/settings") {
-      if (!requirePermission(user, "settings.write", res)) return;
+      if (!requireRole(user, ["OWNER"], res)) return;
       const body = await readJsonBody(req);
       const key = String(body.key || "").trim();
       const value = String(body.value ?? "").trim();

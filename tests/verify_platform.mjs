@@ -140,22 +140,39 @@ test("Political campaign pricing renders the centralized package tiers and servi
     ["#campaign-addon-pricing-grid", { innerHTML: "", textContent: "" }]
   ]);
   const previousDocument = globalThis.document;
+  const previousFetch = globalThis.fetch;
   globalThis.document = { querySelector: (selector) => mounts.get(selector) || null };
+  const dynamicServices = SERVICE_ITEMS.map((item) => item.id === "ads-management"
+    ? { ...item, startingPriceInr: 17777, priceLabel: "Starting at ₹17,777 / month" }
+    : item);
+  const dynamicPackages = SERVICE_PACKAGES.map((item) => item.pillarId === "political-campaign-management"
+    ? { ...item, plans: item.plans.map((plan, index) => index === 0 ? { ...plan, priceLabel: "₹12,345–₹23,456 / month" } : plan) }
+    : item);
+  globalThis.fetch = async (input) => {
+    assert.equal(input, "/api/services");
+    return {
+      ok: true,
+      json: async () => ({ services: dynamicServices, servicePackages: dynamicPackages })
+    };
+  };
 
   try {
     await import("../frontend/js/political-campaign.js?pricing-test");
+    await new Promise((resolve) => setImmediate(resolve));
   } finally {
     if (previousDocument === undefined) delete globalThis.document;
     else globalThis.document = previousDocument;
+    globalThis.fetch = previousFetch;
   }
 
   const packageHtml = mounts.get("#campaign-pricing-grid").innerHTML;
   const addOnHtml = mounts.get("#campaign-addon-pricing-grid").innerHTML;
-  const campaignPackage = SERVICE_PACKAGES.find((item) => item.pillarId === "political-campaign-management");
+  const campaignPackage = dynamicPackages.find((item) => item.pillarId === "political-campaign-management");
   assert.equal((packageHtml.match(/class="campaign-pricing-card"/g) || []).length, campaignPackage.plans.length);
   for (const plan of campaignPackage.plans) assert.ok(packageHtml.includes(plan.priceLabel));
   assert.ok(packageHtml.includes(campaignPackage.priceNote));
   assert.match(packageHtml, /written proposal/);
+  assert.ok(packageHtml.includes("₹12,345–₹23,456 / month"));
 
   for (const id of [
     "ads-management",
@@ -164,11 +181,12 @@ test("Political campaign pricing renders the centralized package tiers and servi
     "political-campaign-video-production",
     "political-social-media-management"
   ]) {
-    const service = SERVICE_ITEMS.find((item) => item.id === id);
+    const service = dynamicServices.find((item) => item.id === id);
     assert.ok(service, `Missing pricing source for ${id}`);
     assert.ok(addOnHtml.includes(service.name.replaceAll("&", "&amp;")));
     assert.ok(addOnHtml.includes(service.priceLabel));
   }
+  assert.ok(addOnHtml.includes("Starting at ₹17,777 / month"));
   assert.match(addOnHtml, /service-enquiry\.html\?item=/);
 });
 
@@ -996,7 +1014,77 @@ test("RBAC: OWNER bootstrap, ADMIN boundaries, PM vs MENTOR separation, escalati
   assert.equal(ownerAnalytics.status, 200);
   assert.ok(Array.isArray(ownerAnalytics.json.quotedEnquiries));
 
-  // 3. ADMIN boundaries: cannot touch OWNER, cannot create ADMIN, cannot write settings, no financial quotes
+  const serviceCatalog = await req(baseUrl, "/api/admin/catalog", { cookie: ownerCookie });
+  assert.equal(serviceCatalog.status, 200);
+  const servicePrice = await req(baseUrl, "/api/admin/catalog/services/political-campaign-run", {
+    method: "PATCH",
+    cookie: ownerCookie,
+    body: { startingPriceInr: 17777 }
+  });
+  assert.equal(servicePrice.status, 200);
+  const publicCatalog = await req(baseUrl, "/api/services");
+  assert.equal(publicCatalog.json.services.find((item) => item.id === "political-campaign-run").startingPriceInr, 17777);
+  assert.equal(publicCatalog.json.packageBuilderItems.find((item) => item.id === "political-campaign-run").unitPriceInr, 17777);
+
+  const packagePrice = await req(baseUrl, "/api/admin/catalog/packages/political-campaign-management/0", {
+    method: "PATCH",
+    cookie: ownerCookie,
+    body: { minPriceInr: 12345, maxPriceInr: 23456 }
+  });
+  assert.equal(packagePrice.status, 200);
+  assert.equal(
+    (await req(baseUrl, "/api/services")).json.servicePackages.find((item) => item.pillarId === "political-campaign-management").plans[0].priceLabel,
+    "₹12,345–₹23,456 / month"
+  );
+
+  const createdCourse = await req(baseUrl, "/api/admin/courses", {
+    method: "POST",
+    cookie: ownerCookie,
+    body: {
+      slug: "admin-test-course",
+      title: "Admin Test Course",
+      category: "Testing",
+      format: "Online",
+      durationWeeks: 4,
+      accessType: "PAID",
+      priceInr: 1234,
+      modules: ["Introduction", "Practice"],
+      assignmentPrompt: "Submit a short practical exercise."
+    }
+  });
+  assert.equal(createdCourse.status, 201);
+  const updatedCourse = await req(baseUrl, `/api/admin/courses/${createdCourse.json.course.id}`, {
+    method: "PATCH",
+    cookie: ownerCookie,
+    body: { title: "Updated Test Course", priceInr: 2345 }
+  });
+  assert.equal(updatedCourse.status, 200);
+  assert.equal(updatedCourse.json.course.title, "Updated Test Course");
+  assert.equal((await req(baseUrl, "/api/courses")).json.courses.some((course) => course.title === "Updated Test Course"), true);
+
+  const createdTrack = await req(baseUrl, "/api/admin/internship-tracks", {
+    method: "POST",
+    cookie: ownerCookie,
+    body: {
+      slug: "admin-test-track",
+      title: "Admin Test Track",
+      division: "Testing",
+      eligibility: "A small portfolio is required.",
+      compensationTerms: "Terms are confirmed in writing.",
+      assessmentPrompt: "Explain your approach to a sample brief."
+    }
+  });
+  assert.equal(createdTrack.status, 201);
+  const updatedTrack = await req(baseUrl, `/api/admin/internship-tracks/${createdTrack.json.track.id}`, {
+    method: "PATCH",
+    cookie: ownerCookie,
+    body: { title: "Updated Test Track" }
+  });
+  assert.equal(updatedTrack.status, 200);
+  assert.equal(updatedTrack.json.track.title, "Updated Test Track");
+  assert.equal((await req(baseUrl, "/api/internships")).json.tracks.some((track) => track.title === "Updated Test Track"), true);
+
+  // 3. ADMIN can still manage PM operations but has no owner-console access.
   const adminLogin = await req(baseUrl, "/api/auth/login", {
     method: "POST",
     body: { email: "ops-admin@lastonestudio.test", password: "AdminPass!2026" }
@@ -1029,16 +1117,36 @@ test("RBAC: OWNER bootstrap, ADMIN boundaries, PM vs MENTOR separation, escalati
   })).status, 403);
 
   const adminAnalytics = await req(baseUrl, "/api/admin/analytics", { cookie: adminCookie });
-  assert.equal(adminAnalytics.status, 200);
-  assert.equal(adminAnalytics.json.quotedEnquiries, undefined);
+  assert.equal(adminAnalytics.status, 403);
+  assert.equal((await req(baseUrl, "/api/admin/users", { cookie: adminCookie })).status, 403);
+  assert.equal((await req(baseUrl, "/api/admin/catalog", { cookie: adminCookie })).status, 403);
+  assert.equal((await req(baseUrl, "/api/admin/courses", { cookie: adminCookie })).status, 403);
+  assert.equal((await req(baseUrl, "/api/admin/internship-tracks", { cookie: adminCookie })).status, 403);
+  assert.equal((await req(baseUrl, "/api/admin/audit", { cookie: adminCookie })).status, 403);
+  assert.equal((await req(baseUrl, "/api/admin/settings", { cookie: adminCookie })).status, 403);
+  assert.equal((await req(baseUrl, "/api/admin/catalog/services/ads-management", {
+    method: "PATCH",
+    cookie: adminCookie,
+    body: { startingPriceInr: 100 }
+  })).status, 403);
+  assert.equal((await req(baseUrl, "/api/admin/courses", {
+    method: "POST",
+    cookie: adminCookie,
+    body: { slug: "admin-forbidden-course" }
+  })).status, 403);
+  assert.equal((await req(baseUrl, "/api/admin/internship-tracks", {
+    method: "POST",
+    cookie: adminCookie,
+    body: { slug: "admin-forbidden-track" }
+  })).status, 403);
 
-  // ADMIN can create a PM and change a STUDENT to PROFESSIONAL
+  // ADMIN cannot create or change accounts.
   const createPm = await req(baseUrl, "/api/admin/users", {
     method: "POST",
     cookie: adminCookie,
     body: { name: "Line PM", email: "linepm@lastonestudio.test", password: "LinePmPass!2026", role: "PM" }
   });
-  assert.equal(createPm.status, 201);
+  assert.equal(createPm.status, 403);
 
   // 4. PM vs MENTOR separation
   const pmAuth = await req(baseUrl, "/api/auth/demo", { method: "POST", body: { role: "PM" } });
