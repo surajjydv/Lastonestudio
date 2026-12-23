@@ -37,7 +37,7 @@
   position: absolute;
   z-index: -2;
   inset: 0 0 0 30%;
-  background: url("https://images.unsplash.com/photo-1540575467063-178a50c2df87?auto=format&fit=crop&w=2000&q=85") center 48% / cover no-repeat;
+  background: url("https://images.unsplash.com/photo-1540575467063-178a50c2df87?auto=format&fit=crop&w=1600&q=75") center 48% / cover no-repeat;
   opacity: .43;
   animation: detail-image-drift 32s ease-in-out infinite alternate;
 }

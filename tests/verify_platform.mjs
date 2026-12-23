@@ -103,8 +103,8 @@ async function startTestServer() {
   return { server, db, baseUrl, mailbox };
 }
 
-async function req(baseUrl, path, { method = "GET", body, cookie } = {}) {
-  const headers = {};
+async function req(baseUrl, path, { method = "GET", body, cookie, headers: requestHeaders = {} } = {}) {
+  const headers = { ...requestHeaders };
   if (body !== undefined) headers["Content-Type"] = "application/json";
   if (cookie) headers.Cookie = cookie;
 
@@ -122,7 +122,7 @@ async function req(baseUrl, path, { method = "GET", body, cookie } = {}) {
   }
   const setCookie = res.headers.get("set-cookie");
   const nextCookie = setCookie ? setCookie.split(";")[0] : cookie;
-  return { status: res.status, json, text, cookie: nextCookie, setCookie };
+  return { status: res.status, json, text, cookie: nextCookie, setCookie, headers: res.headers };
 }
 
 async function registerAndVerify(baseUrl, mailbox, body) {
@@ -223,6 +223,7 @@ test("Static pages serve 200 and internal files are blocked", async (t) => {
     "/digital-creative.html",
     "/styles.css",
     "/css/styles.css",
+    "/css/light-theme.css",
     "/production-pages.css",
     "/css/production-pages.css",
     "/portal.css",
@@ -260,6 +261,31 @@ test("Static pages serve 200 and internal files are blocked", async (t) => {
     const r = await req(baseUrl, file);
     assert.equal(r.status, 200, `Expected 200 for ${file}, got ${r.status}`);
   }
+
+  const compressedCss = await req(baseUrl, "/css/light-theme.css", {
+    headers: { "Accept-Encoding": "br" }
+  });
+  assert.equal(compressedCss.headers.get("content-encoding"), "br");
+  assert.equal(compressedCss.headers.get("vary"), "Accept-Encoding");
+  assert.match(compressedCss.headers.get("cache-control"), /max-age=3600/);
+
+  const gzipCss = await req(baseUrl, "/css/light-theme.css", {
+    headers: { "Accept-Encoding": "br;q=0, gzip" }
+  });
+  assert.equal(gzipCss.headers.get("content-encoding"), "gzip");
+
+  const identityCss = await req(baseUrl, "/css/light-theme.css", {
+    headers: { "Accept-Encoding": "br;q=0, gzip;q=0" }
+  });
+  assert.equal(identityCss.headers.get("content-encoding"), null);
+
+  const revalidatedCss = await req(baseUrl, "/css/light-theme.css", {
+    headers: { "If-None-Match": compressedCss.headers.get("etag") }
+  });
+  assert.equal(revalidatedCss.status, 304);
+
+  const cachedPage = await req(baseUrl, "/");
+  assert.match(cachedPage.headers.get("cache-control"), /max-age=60/);
 
   const loginPage = await req(baseUrl, "/login.html");
   assert.match(loginPage.text, /class="auth-only-page"/);
