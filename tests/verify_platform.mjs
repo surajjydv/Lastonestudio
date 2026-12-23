@@ -6,6 +6,13 @@ import test from "node:test";
 import { createAppServer } from "../backend/server.js";
 import { getResendConfig, isResendConfigured, sendAuthEmail } from "../backend/src/mailer.js";
 import { getSupabaseSslConfig } from "../backend/src/postgres.js";
+import {
+  calculatePackageBuilderEstimate,
+  buildServiceEnquiryUrl,
+  PACKAGE_BUILDER_ITEMS,
+  SERVICE_ITEMS,
+  SERVICE_PACKAGES
+} from "../frontend/js/service-catalog.js";
 
 process.env.APP_SECRET = "unit-test-app-secret-with-at-least-32-chars";
 process.env.SEED_DEMO_DATA = "true";
@@ -127,6 +134,65 @@ async function registerAndVerify(baseUrl, mailbox, body) {
   });
 }
 
+test("Political campaign pricing renders the centralized package tiers and service rates", async () => {
+  const mounts = new Map([
+    ["#campaign-pricing-grid", { innerHTML: "", textContent: "" }],
+    ["#campaign-addon-pricing-grid", { innerHTML: "", textContent: "" }]
+  ]);
+  const previousDocument = globalThis.document;
+  globalThis.document = { querySelector: (selector) => mounts.get(selector) || null };
+
+  try {
+    await import("../frontend/js/political-campaign.js?pricing-test");
+  } finally {
+    if (previousDocument === undefined) delete globalThis.document;
+    else globalThis.document = previousDocument;
+  }
+
+  const packageHtml = mounts.get("#campaign-pricing-grid").innerHTML;
+  const addOnHtml = mounts.get("#campaign-addon-pricing-grid").innerHTML;
+  const campaignPackage = SERVICE_PACKAGES.find((item) => item.pillarId === "political-campaign-management");
+  assert.equal((packageHtml.match(/class="campaign-pricing-card"/g) || []).length, campaignPackage.plans.length);
+  for (const plan of campaignPackage.plans) assert.ok(packageHtml.includes(plan.priceLabel));
+  assert.ok(packageHtml.includes(campaignPackage.priceNote));
+  assert.match(packageHtml, /written proposal/);
+
+  for (const id of [
+    "ads-management",
+    "pr-media-relations",
+    "political-leader-branding",
+    "political-campaign-video-production",
+    "political-social-media-management"
+  ]) {
+    const service = SERVICE_ITEMS.find((item) => item.id === id);
+    assert.ok(service, `Missing pricing source for ${id}`);
+    assert.ok(addOnHtml.includes(service.name.replaceAll("&", "&amp;")));
+    assert.ok(addOnHtml.includes(service.priceLabel));
+  }
+  assert.match(addOnHtml, /service-enquiry\.html\?item=/);
+});
+
+test("Service enquiries keep item, pillar, and package selections on dedicated URLs", () => {
+  const itemUrl = new URL(buildServiceEnquiryUrl({
+    itemId: "ads-management",
+    packageName: "Meta & Google Ads Management",
+    estimate: "Starting at ₹10,000 / month"
+  }), "https://studio.test");
+  assert.equal(itemUrl.pathname, "/service-enquiry.html");
+  assert.equal(itemUrl.searchParams.get("item"), "ads-management");
+  assert.equal(itemUrl.searchParams.get("pillar"), null);
+  assert.equal(itemUrl.searchParams.get("pkg"), "Meta & Google Ads Management");
+  assert.equal(itemUrl.searchParams.get("estimate"), "Starting at ₹10,000 / month");
+
+  const pillarUrl = new URL(buildServiceEnquiryUrl({
+    pillarId: "political-campaign-management",
+    packageName: "Political PR & Campaign Management"
+  }), "https://studio.test");
+  assert.equal(pillarUrl.searchParams.get("pillar"), "political-campaign-management");
+  assert.equal(pillarUrl.searchParams.get("item"), null);
+  assert.equal(pillarUrl.searchParams.get("pkg"), "Political PR & Campaign Management");
+});
+
 test("Static pages serve 200 and internal files are blocked", async (t) => {
   const { server, db, baseUrl } = await startTestServer();
   t.after(() => {
@@ -145,6 +211,11 @@ test("Static pages serve 200 and internal files are blocked", async (t) => {
     "/start-project.html",
     "/about.html",
     "/portfolio.html",
+    "/service-detail.html",
+    "/services.html",
+    "/packages.html",
+    "/political-campaign-run.html",
+    "/service-enquiry.html",
     "/film-production.html",
     "/commercial-production.html",
     "/photography-videography.html",
@@ -159,12 +230,18 @@ test("Static pages serve 200 and internal files are blocked", async (t) => {
     "/css/auth-page.css",
     "/marketplace.css",
     "/css/marketplace.css",
+    "/css/service-detail.css",
+    "/css/service-enquiry.css",
+    "/css/political-campaign.css",
     "/script.js",
     "/js/script.js",
     "/portal-common.js",
     "/js/portal-common.js", "/js/login.js",
     "/marketplace.js",
     "/js/marketplace.js",
+    "/js/service-detail.js",
+    "/js/service-enquiry.js",
+    "/js/political-campaign.js",
     "/service-catalog.js",
     "/js/service-catalog.js",
     "/academy.js",
@@ -187,7 +264,14 @@ test("Static pages serve 200 and internal files are blocked", async (t) => {
   const loginPage = await req(baseUrl, "/login.html");
   assert.match(loginPage.text, /class="auth-only-page"/);
   assert.match(loginPage.text, /id="auth-forms-mount"/);
+  assert.match(loginPage.text, /id="auth-context-description"/);
   assert.doesNotMatch(loginPage.text, /class="site-header"|class="site-footer"|class="portal-hero"/);
+
+  const serviceEnquiryPage = await req(baseUrl, "/service-enquiry.html");
+  assert.match(serviceEnquiryPage.text, /id="service-enquiry-form"/);
+  assert.match(serviceEnquiryPage.text, /One service per enquiry\./);
+  assert.match(serviceEnquiryPage.text, /href="packages\.html">Custom Package Builder/);
+  assert.doesNotMatch(serviceEnquiryPage.text, /name="services"/);
 
   for (const blocked of [
     "/backend/server.js",
@@ -359,6 +443,47 @@ test("Google sign-in clearly reports when OAuth credentials are not configured",
   assert.equal((await req(baseUrl, "/api/auth/google/start")).status, 503);
 });
 
+test("Google OAuth state keeps only safe local return paths", async (t) => {
+  const googleEnv = {
+    clientId: process.env.GOOGLE_CLIENT_ID,
+    clientSecret: process.env.GOOGLE_CLIENT_SECRET,
+    redirectUri: process.env.GOOGLE_REDIRECT_URI
+  };
+  const { server, db, baseUrl } = await startTestServer();
+  process.env.GOOGLE_CLIENT_ID = "test-google-client";
+  process.env.GOOGLE_CLIENT_SECRET = "test-google-secret";
+  process.env.GOOGLE_REDIRECT_URI = `${baseUrl}/api/auth/google/callback`;
+  t.after(() => {
+    server.close();
+    db.close();
+    if (googleEnv.clientId === undefined) delete process.env.GOOGLE_CLIENT_ID;
+    else process.env.GOOGLE_CLIENT_ID = googleEnv.clientId;
+    if (googleEnv.clientSecret === undefined) delete process.env.GOOGLE_CLIENT_SECRET;
+    else process.env.GOOGLE_CLIENT_SECRET = googleEnv.clientSecret;
+    if (googleEnv.redirectUri === undefined) delete process.env.GOOGLE_REDIRECT_URI;
+    else process.env.GOOGLE_REDIRECT_URI = googleEnv.redirectUri;
+  });
+
+  const safeStart = await fetch(
+    `${baseUrl}/api/auth/google/start?role=CLIENT&redirect=${encodeURIComponent("start-project.html?serviceId=campaign")}`,
+    { redirect: "manual" }
+  );
+  assert.equal(safeStart.status, 302);
+  const safeState = new URL(safeStart.headers.get("location")).searchParams.get("state");
+  const safePayload = JSON.parse(Buffer.from(safeState, "base64url").toString("utf8"));
+  assert.equal(safePayload.returnPath, "/start-project.html?serviceId=campaign");
+  assert.match(safePayload.nonce, /^[A-Za-z0-9_-]{43}$/);
+
+  const unsafeStart = await fetch(
+    `${baseUrl}/api/auth/google/start?redirect=${encodeURIComponent("https://evil.example/redirect.html")}`,
+    { redirect: "manual" }
+  );
+  assert.equal(unsafeStart.status, 302);
+  const unsafeState = new URL(unsafeStart.headers.get("location")).searchParams.get("state");
+  const unsafePayload = JSON.parse(Buffer.from(unsafeState, "base64url").toString("utf8"));
+  assert.equal(unsafePayload.returnPath, "");
+});
+
 test("Pathway A & Pathway B operate independently with role-gated evaluation", async (t) => {
   const { server, db, baseUrl, mailbox } = await startTestServer();
   t.after(() => {
@@ -378,6 +503,8 @@ test("Pathway A & Pathway B operate independently with role-gated evaluation", a
   const studentCookie = regStudent.cookie;
 
   const freeCourse = db.prepare("SELECT id FROM courses WHERE access_type = 'FREE' ORDER BY id LIMIT 1").get();
+  const guestEnroll = await req(baseUrl, `/api/courses/${freeCourse.id}/enroll`, { method: "POST" });
+  assert.equal(guestEnroll.status, 401);
   const enroll = await req(baseUrl, `/api/courses/${freeCourse.id}/enroll`, { method: "POST", cookie: studentCookie });
   assert.equal(enroll.status, 201);
 
@@ -402,6 +529,19 @@ test("Pathway A & Pathway B operate independently with role-gated evaluation", a
   });
   assert.equal(regDirect.status, 201);
   const directCookie = regDirect.cookie;
+
+  const guestApplication = await req(baseUrl, "/api/internships/apply", {
+    method: "POST",
+    body: {}
+  });
+  assert.equal(guestApplication.status, 401);
+  const clientAuth = await req(baseUrl, "/api/auth/demo", { method: "POST", body: { role: "CLIENT" } });
+  const clientApplication = await req(baseUrl, "/api/internships/apply", {
+    method: "POST",
+    cookie: clientAuth.cookie,
+    body: {}
+  });
+  assert.equal(clientApplication.status, 403);
 
   const directApp = await req(baseUrl, "/api/internships/apply", {
     method: "POST",
@@ -478,9 +618,21 @@ test("Full commercial workflow, confidentiality guard, revision loop & client is
     db.close();
   });
 
+  const guestEnquiry = await req(baseUrl, "/api/enquiries", {
+    method: "POST",
+    body: {}
+  });
+  assert.equal(guestEnquiry.status, 401);
+
   // 1. Client logs in and submits enquiry
   const clientAuth = await req(baseUrl, "/api/auth/demo", { method: "POST", body: { role: "CLIENT" } });
   const clientCookie = clientAuth.cookie;
+  const learnerEnquiry = await req(baseUrl, "/api/enquiries", {
+    method: "POST",
+    cookie: (await req(baseUrl, "/api/auth/demo", { method: "POST", body: { role: "STUDENT" } })).cookie,
+    body: {}
+  });
+  assert.equal(learnerEnquiry.status, 403);
 
   const enqRes = await req(baseUrl, "/api/enquiries", {
     method: "POST",
@@ -921,22 +1073,119 @@ test("Client Service Marketplace: /api/services catalog, INR pricing, and select
 
   const svcRes = await req(baseUrl, "/api/services");
   assert.equal(svcRes.status, 200);
-  assert.equal(svcRes.json.categories.length, 7);
-  assert.ok(svcRes.json.services.length >= 12);
-  assert.ok(svcRes.json.packageBuilderItems.length >= 8);
+  assert.equal(svcRes.json.categories.length, 8);
+  assert.equal(svcRes.json.agencyPillars.length, 7);
+  assert.equal(svcRes.json.servicePackages.length, 7);
+  assert.ok(svcRes.json.agencyPillars.some((pillar) => pillar.id === "meta-ads-performance"));
+  assert.ok(svcRes.json.agencyPillars.some((pillar) => pillar.id === "political-campaign-management"));
+  assert.ok(svcRes.json.servicePackages.find((p) => p.pillarId === "political-campaign-management").plans.some((plan) => plan.priceLabel.includes("₹1,00,000–₹3,00,000+")));
+  const serviceIds = new Set(svcRes.json.services.map((service) => service.id));
+  assert.equal(serviceIds.size, svcRes.json.services.length, "Service IDs must be unique");
+  const categoryIds = new Set(svcRes.json.categories.map((category) => category.id));
+  for (const service of svcRes.json.services) {
+    assert.ok(categoryIds.has(service.categoryId), `Unknown category ${service.categoryId} for ${service.id}`);
+    assert.ok(service.name && service.shortDescription && service.priceLabel);
+    assert.ok(service.deliverables.length > 0 && service.timeline && service.revisions);
+    assert.ok(Array.isArray(service.optionalAddOns));
+  }
+  for (const expectedId of [
+    "political-leader-branding",
+    "political-campaign-video-production",
+    "political-social-media-management",
+    "personal-branding",
+    "product-growth-campaign",
+    "influencer-creator-marketing",
+    "ads-management",
+    "social-media-monthly",
+    "brand-campaign-run",
+    "ad-production-basic"
+  ]) {
+    assert.ok(serviceIds.has(expectedId), `Missing expanded marketplace service ${expectedId}`);
+  }
+  for (const pillar of svcRes.json.agencyPillars) {
+    assert.ok(pillar.capabilities.length > 0);
+    for (const serviceId of pillar.serviceItemIds) assert.ok(serviceIds.has(serviceId), `Unknown service ${serviceId} for ${pillar.id}`);
+  }
+  for (const servicePackage of svcRes.json.servicePackages) {
+    assert.ok(servicePackage.priceNote, `Missing price transparency note for ${servicePackage.pillarId}`);
+    for (const serviceId of servicePackage.serviceItemIds || []) assert.ok(serviceIds.has(serviceId), `Unknown package service ${serviceId}`);
+  }
+  assert.match(
+    svcRes.json.servicePackages.find((p) => p.pillarId === "meta-ads-performance").priceNote,
+    /Media spend is paid separately/i
+  );
+  assert.match(
+    svcRes.json.servicePackages.find((p) => p.pillarId === "political-campaign-management").priceNote,
+    /certification/i
+  );
+  assert.ok(svcRes.json.services.some((s) => s.id === "political-campaign-run"));
+  assert.equal(svcRes.json.services.find((s) => s.id === "political-campaign-run").startingPriceInr, 15000);
+  assert.ok(svcRes.json.services.some((s) => s.id === "brand-campaign-run"));
+  assert.ok(svcRes.json.services.some((s) => s.id === "pr-media-relations"));
+  assert.ok(svcRes.json.services.length >= 15);
+  assert.ok(svcRes.json.packageBuilderItems.length >= 11);
+  const pricedPlusQuoteEstimate = calculatePackageBuilderEstimate(PACKAGE_BUILDER_ITEMS, new Map([
+    ["reels-editing", { selected: true, qty: 2 }],
+    ["ads-management", { selected: true, qty: 1 }],
+    ["political-leader-branding", { selected: true, qty: 1 }]
+  ]));
+  assert.equal(pricedPlusQuoteEstimate.total, 11998);
+  assert.equal(pricedPlusQuoteEstimate.requiresQuote, true);
+  assert.equal(pricedPlusQuoteEstimate.selectedItems.find((item) => item.item.id === "political-leader-branding").amount, null);
+  const quoteOnlyEstimate = calculatePackageBuilderEstimate(PACKAGE_BUILDER_ITEMS, new Map([
+    ["political-campaign-video-production", { selected: true, qty: 1 }]
+  ]));
+  assert.equal(quoteOnlyEstimate.total, 0);
+  assert.equal(quoteOnlyEstimate.requiresQuote, true);
 
   const indexRes = await req(baseUrl, "/index.html");
   assert.equal(indexRes.status, 200);
-  assert.match(indexRes.text, /Your Vision\./);
-  assert.match(indexRes.text, /id="what-do-you-need"/);
-  assert.match(indexRes.text, /id="need-today-grid"/);
+  assert.match(indexRes.text, /Political Campaign Support/);
+  assert.match(indexRes.text, /id="quick-campaign-form"/);
+  assert.match(indexRes.text, /id="agency-pillar-grid"/);
+  assert.match(indexRes.text, /data-show-pricing="false"/);
+  assert.match(indexRes.text, /id="quick-compliance-confirmation"/);
+  assert.match(indexRes.text, /id="portfolio-preview"/);
   assert.match(indexRes.text, /id="academy-pathway"/);
   assert.match(indexRes.text, /id="services-marketplace"/);
-  assert.match(indexRes.text, /id="pricing-packages"/);
-  assert.match(indexRes.text, /id="package-builder"/);
-  assert.match(indexRes.text, /id="faq"/);
+  assert.match(indexRes.text, /login\.html\?role=STUDENT&amp;redirect=internships\.html%23apply-section/);
+  assert.doesNotMatch(indexRes.text, /id="agency-package-grid"|id="service-market-grid"|id="builder-list"/);
+  assert.doesNotMatch(indexRes.text, /₹\s?\d/);
+  assert.match(indexRes.text, /href="political-campaign-run.html"/);
+  assert.match(indexRes.text, /href="packages.html">View packages &amp; pricing/);
   assert.match(indexRes.text, /academy\.html/);
   assert.match(indexRes.text, /internships\.html/);
+  const servicesPageRes = await req(baseUrl, "/services.html");
+  assert.equal(servicesPageRes.status, 200);
+  assert.match(servicesPageRes.text, /id="agency-pillar-grid"/);
+  assert.match(servicesPageRes.text, /id="service-market-grid"/);
+  const packagesPageRes = await req(baseUrl, "/packages.html");
+  assert.equal(packagesPageRes.status, 200);
+  assert.match(packagesPageRes.text, /id="agency-package-grid"/);
+  assert.match(packagesPageRes.text, /id="builder-list"/);
+  assert.match(packagesPageRes.text, /id="builder-book-cta"/);
+  const projectFormRes = await req(baseUrl, "/start-project.html");
+  assert.match(projectFormRes.text, /id="political-compliance-confirmation"/);
+  assert.match(projectFormRes.text, /id="project-auth-state"/);
+  assert.match(projectFormRes.text, /id="project-enquiry-form" hidden/);
+  assert.match(projectFormRes.text, /id="political-location-field"/);
+  assert.match(projectFormRes.text, /Influencer &amp; Creator Marketing/);
+  assert.match(projectFormRes.text, /Personal branding &amp; profile optimization/);
+  assert.match(projectFormRes.text, /Political campaign video production/);
+  assert.match(projectFormRes.text, /Political social media management/);
+  const internshipsPageRes = await req(baseUrl, "/internships.html");
+  assert.match(internshipsPageRes.text, /id="application-auth-gate"/);
+  assert.match(internshipsPageRes.text, /id="internship-apply-form" hidden/);
+  const serviceDetailRes = await req(baseUrl, "/service-detail.html");
+  assert.equal(serviceDetailRes.status, 200);
+  assert.match(serviceDetailRes.text, /id="service-detail-capabilities"/);
+  const campaignDetailRes = await req(baseUrl, "/political-campaign-run.html");
+  assert.match(campaignDetailRes.text, /id="benefits"/);
+  assert.match(campaignDetailRes.text, /id="pricing"/);
+  assert.match(campaignDetailRes.text, /id="campaign-pricing-grid"/);
+  assert.match(campaignDetailRes.text, /js\/political-campaign\.js/);
+  assert.match(campaignDetailRes.text, /transparent campaign expenditure records/);
+  assert.doesNotMatch(campaignDetailRes.text, /20\+ regional Reels|₹24,999/);
 
   const clientAuth = await req(baseUrl, "/api/auth/demo", { method: "POST", body: { role: "CLIENT" } });
   const enqRes = await req(baseUrl, "/api/enquiries", {
@@ -948,9 +1197,9 @@ test("Client Service Marketplace: /api/services catalog, INR pricing, and select
       company: "Solstice Coffee Roasters",
       projectType: "Other / Custom Project",
       services: ["Video editing and post production", "Meta Ads"],
-      selectedPackage: "Custom Package: 10x Instagram Reels Editing (₹9,990) + 1x Meta / Google Ads Management (Monthly) (₹4,999)",
+      selectedPackage: "Custom Package: 10x Instagram Reels Editing (₹9,990) + 1x Meta / Google Ads Management (Monthly) (₹10,000)",
       description: "10 vertical reels plus monthly Meta Ads management.",
-      budget: "Indicative estimate: ₹14,989 (excluding ad spend & shoot extras)",
+      budget: "Indicative estimate: ₹19,990 (excluding ad spend & shoot extras)",
       timeline: "Within 1 month"
     }
   });
@@ -961,4 +1210,25 @@ test("Client Service Marketplace: /api/services catalog, INR pricing, and select
   const booked = listRes.json.enquiries.find((e) => e.id === enqRes.json.enquiry.id);
   assert.ok(booked);
   assert.match(booked.selectedPackage, /Custom Package/);
+
+  const politicalEnquiry = await req(baseUrl, "/api/enquiries", {
+    method: "POST",
+    cookie: clientAuth.cookie,
+    body: {
+      fullName: "Campaign Coordinator",
+      email: "campaign@lastonestudio.demo",
+      projectType: "Political / Election Campaign",
+      services: ["Political campaign and voter outreach"],
+      selectedPackage: "Political PR & Campaign Management",
+      description: "Constituency/district: Lucknow\n\nPolitical campaign compliance: Client confirmed applicable Meta authorization/disclaimers, ECI/MCMC requirements and transparent campaign expenditure records.",
+      timeline: "Within 1 month"
+    }
+  });
+  assert.equal(politicalEnquiry.status, 201);
+  const campaignEnquiries = await req(baseUrl, "/api/client/enquiries", { cookie: clientAuth.cookie });
+  assert.ok(campaignEnquiries.json.enquiries.some((enquiry) =>
+    enquiry.id === politicalEnquiry.json.enquiry.id &&
+    /Constituency\/district: Lucknow/.test(enquiry.description) &&
+    /transparent campaign expenditure records/.test(enquiry.description)
+  ));
 });

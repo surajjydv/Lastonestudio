@@ -13,6 +13,41 @@ async function init() {
   demoEnabled = ctx.demoEnabled;
   renderStrip();
   await loadCourses();
+  await continuePendingEnrollment();
+}
+
+async function continuePendingEnrollment() {
+  const requestedId = new URLSearchParams(window.location.search).get("enroll");
+  if (!currentUser || !requestedId || !/^\d+$/.test(requestedId)) return;
+  const course = allCourses.find((item) => String(item.id) === requestedId && item.accessType === "FREE");
+  if (!course) return;
+  const url = new URL(window.location.href);
+  url.searchParams.delete("enroll");
+  window.history.replaceState(null, "", `${url.pathname}${url.search}${url.hash}`);
+  if (course.enrolled) {
+    showToast("You are already enrolled in this course.");
+    return;
+  }
+  await enrollCourse(requestedId);
+}
+
+async function enrollCourse(courseId) {
+  if (!currentUser) {
+    showToast("Sign in to enroll. Redirecting to login...", true);
+    const params = new URLSearchParams({
+      role: "STUDENT",
+      redirect: `academy.html?enroll=${encodeURIComponent(courseId)}`
+    });
+    window.location.assign(`login.html?${params.toString()}`);
+    return;
+  }
+  try {
+    await api(`/api/courses/${courseId}/enroll`, { method: "POST" });
+    showToast("Enrolled! Track lessons and submit assignments in your portal.");
+    await loadCourses();
+  } catch (err) {
+    showToast(err.message, true);
+  }
 }
 
 function renderStrip() {
@@ -143,20 +178,7 @@ function renderCatalog() {
   });
 
   grid.querySelectorAll("[data-enroll-id]").forEach((btn) => {
-    btn.addEventListener("click", async () => {
-      if (!currentUser) {
-        showToast("Sign in to enroll. Redirecting to login...", true);
-        setTimeout(() => window.location.assign("login.html?redirect=academy.html"), 700);
-        return;
-      }
-      try {
-        await api(`/api/courses/${btn.dataset.enrollId}/enroll`, { method: "POST" });
-        showToast("Enrolled! Track lessons and submit assignments in your portal.");
-        await loadCourses();
-      } catch (err) {
-        showToast(err.message, true);
-      }
-    });
+    btn.addEventListener("click", () => enrollCourse(btn.dataset.enrollId));
   });
 }
 

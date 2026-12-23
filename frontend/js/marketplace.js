@@ -1,82 +1,56 @@
-import { esc } from "./portal-common.js";
+import { api, esc } from "./portal-common.js";
 import {
+  AGENCY_SERVICE_PILLARS as FALLBACK_PILLARS,
+  calculatePackageBuilderEstimate,
+  buildServiceEnquiryUrl,
   FAQ_ITEMS,
   PACKAGE_BUILDER_ITEMS as FALLBACK_BUILDER_ITEMS,
+  SERVICE_CATEGORIES as FALLBACK_CATEGORIES,
+  SERVICE_PACKAGES as FALLBACK_PACKAGES,
   SERVICE_ITEMS as FALLBACK_SERVICES,
   formatInr
 } from "./service-catalog.js";
 
 let catalogServices = FALLBACK_SERVICES;
+let catalogCategories = FALLBACK_CATEGORIES;
 let builderItems = FALLBACK_BUILDER_ITEMS;
+let agencyPillars = FALLBACK_PILLARS;
+let servicePackages = FALLBACK_PACKAGES;
 let activeDiscoveryTab = "all";
-let activePricingGroup = "all";
 
 const builderState = new Map(
-  builderItems.map((item) => [item.id, { selected: false, qty: item.defaultQty }])
+  builderItems.map((item) => [
+    item.id,
+    { selected: false, qty: item.defaultQty }
+  ])
 );
-
-const NEED_TODAY_CARDS = [
-  {
-    serviceId: "ads-management",
-    title: "RUN ADS",
-    highlights: "Meta Ads · Instagram Ads · Facebook Ads · Google Ads · YouTube Ads",
-    filterTab: "advertising"
-  },
-  {
-    serviceId: "ad-production-basic",
-    title: "AD SHOOT",
-    highlights: "Product Advertisement · Brand Commercial · Promotional Films · Social Ad Production",
-    filterTab: "advertising"
-  },
-  {
-    serviceId: "video-shoot-half",
-    title: "VIDEO SHOOT",
-    highlights: "Personal Video Shoot · Corporate Shoot · YouTube Shoot · Event Videography",
-    filterTab: "video-production"
-  },
-  {
-    serviceId: "reels-editing",
-    title: "VIDEO EDITING",
-    highlights: "Instagram Reels Editing · YouTube Editing · Commercial & Film Editing · Color Grading",
-    filterTab: "video-editing"
-  },
-  {
-    serviceId: "photography-session",
-    title: "PHOTOGRAPHY",
-    highlights: "Product Photography · Personal Photoshoots · Fashion Photography · Commercial Shoots",
-    filterTab: "photography"
-  },
-  {
-    serviceId: "social-media-monthly",
-    title: "SOCIAL MEDIA MANAGEMENT",
-    highlights: "Instagram & Facebook Management · Content Planning · Publishing · Monthly Management",
-    filterTab: "digital-marketing"
-  },
-  {
-    serviceId: "film-and-music-production",
-    title: "FILM PRODUCTION",
-    highlights: "Short Films · Feature Films · Music Videos · Documentaries · Corporate Films",
-    filterTab: "film-production"
-  },
-  {
-    serviceId: "brand-design-youtube",
-    title: "BRANDING & DESIGN",
-    highlights: "Graphic Design · Brand Identity · Thumbnails · Promotional Creatives · Personal Branding",
-    filterTab: "design-branding"
-  }
-];
 
 const DISCOVERY_TABS = [
   { id: "all", label: "All Services", match: () => true },
   {
-    id: "advertising",
-    label: "Advertising",
-    match: (s) => ["ads-management", "ad-production"].includes(s.categoryId)
+    id: "pr",
+    label: "PR & Reputation",
+    match: (s) => [
+      "pr-media-relations",
+      "political-campaign-run",
+      "political-leader-branding",
+      "personal-branding"
+    ].includes(s.id)
+  },
+  {
+    id: "campaigns",
+    label: "Campaigns & Ads",
+    match: (s) => ["political-campaigns", "ads-management", "ad-production"].includes(s.categoryId)
+  },
+  {
+    id: "political",
+    label: "Political Campaigns",
+    match: (s) => s.categoryId === "political-campaigns"
   },
   {
     id: "video-production",
-    label: "Video Production",
-    match: (s) => ["ad-production", "video-shoot"].includes(s.categoryId)
+    label: "Video & Ad Shoots",
+    match: (s) => ["ad-production", "video-shoot"].includes(s.categoryId) || s.id === "political-campaign-video-production"
   },
   {
     id: "video-editing",
@@ -89,66 +63,17 @@ const DISCOVERY_TABS = [
     match: (s) => s.categoryId === "photography"
   },
   {
-    id: "digital-marketing",
-    label: "Digital Marketing",
-    match: (s) => ["ads-management", "social-media"].includes(s.categoryId)
-  },
-  {
-    id: "film-production",
-    label: "Film Production",
-    match: (s) => s.id === "film-and-music-production"
-  },
-  {
-    id: "design-branding",
-    label: "Design & Branding",
-    match: (s) => s.id === "brand-design-youtube"
+    id: "film-branding",
+    label: "Creative & Social",
+    match: (s) => s.categoryId === "more-creative" || s.categoryId === "social-media" || s.id === "political-social-media-management"
   }
 ];
 
 function buildBookingUrl(item) {
-  const params = new URLSearchParams();
-  if (item.enquiryType) params.set("type", item.enquiryType);
-  if (item.serviceValue) params.set("services", item.serviceValue);
-  params.set("pkg", `${item.name} (${item.priceLabel})`);
-  if (item.startingPriceInr) {
-    params.set("estimate", `Starting at ${formatInr(item.startingPriceInr)} (${item.unitLabel})`);
-  }
-  return `start-project.html?${params.toString()}`;
-}
-
-function renderNeedTodayCards() {
-  const mount = document.querySelector("#need-today-grid");
-  if (!mount) return;
-
-  mount.innerHTML = NEED_TODAY_CARDS.map((card, idx) => {
-    const svc = catalogServices.find((s) => s.id === card.serviceId);
-    if (!svc) return "";
-    return `
-      <article class="need-card">
-        <div class="need-card-media">
-          <img src="${esc(svc.image)}" alt="${esc(card.title)}" loading="lazy" />
-          <span class="need-card-num">${String(idx + 1).padStart(2, "0")}</span>
-        </div>
-        <div class="need-card-body">
-          <h3>${esc(card.title)}</h3>
-          <p class="need-card-sub">${esc(card.highlights)}</p>
-          <div class="need-card-price">${esc(svc.priceLabel)}</div>
-          <div class="need-card-actions">
-            <button type="button" class="need-explore-btn" data-jump-filter="${esc(card.filterTab)}">Explore &darr;</button>
-            <a class="need-book-link" href="${esc(buildBookingUrl(svc))}">Book Service &nearr;</a>
-          </div>
-        </div>
-      </article>
-    `;
-  }).join("");
-
-  mount.querySelectorAll("[data-jump-filter]").forEach((btn) => {
-    btn.addEventListener("click", () => {
-      activeDiscoveryTab = btn.dataset.jumpFilter;
-      renderServiceTabs();
-      renderServiceCards();
-      document.querySelector("#services-marketplace")?.scrollIntoView({ behavior: "smooth" });
-    });
+  if (item.id === "political-campaign-run") return "political-campaign-run.html";
+  return buildServiceEnquiryUrl({
+    itemId: item.id,
+    packageName: `${item.name} (${item.priceLabel})`
   });
 }
 
@@ -175,14 +100,18 @@ function renderServiceCards() {
   if (!mount) return;
   const tab = DISCOVERY_TABS.find((t) => t.id === activeDiscoveryTab) || DISCOVERY_TABS[0];
   const items = catalogServices.filter(tab.match);
+  if (activeDiscoveryTab === "political") {
+    items.sort((a, b) => Number(b.id === "political-campaign-run") - Number(a.id === "political-campaign-run"));
+  }
 
   mount.innerHTML = items
     .map(
       (item) => `
-      <article class="service-market-card">
+      <article class="service-market-card ${item.id === "political-campaign-run" ? "is-election-featured" : ""}">
         <div class="service-market-media">
           <img src="${esc(item.image)}" alt="${esc(item.name)}" loading="lazy" />
           <span class="service-market-cat">${esc(item.categoryLabel)}</span>
+          ${item.id === "political-campaign-run" ? '<span class="service-market-feature-label">POLITICAL CAMPAIGNS</span>' : ""}
         </div>
         <div class="service-market-body">
           <span class="service-market-price">${esc(item.priceLabel)}</span>
@@ -190,14 +119,12 @@ function renderServiceCards() {
           <p class="service-market-desc">${esc(item.shortDescription)}</p>
           <ul class="service-meta-list">
             <li><strong>Deliverables:</strong> ${esc(item.deliverables.join(" · "))}</li>
-            <li><strong>Duration / Timeline:</strong> ${esc(item.duration)} &middot; ${esc(item.timeline)}</li>
-            <li><strong>Revisions:</strong> ${esc(item.revisions)}</li>
-            <li><strong>Included:</strong> ${esc(item.included.join(", "))}</li>
-            <li><strong>Not included:</strong> ${esc(item.excluded.join(", "))}</li>
+            <li><strong>Timeline &amp; Revisions:</strong> ${esc(item.timeline)} &middot; ${esc(item.revisions)}</li>
+            <li><strong>Optional add-ons:</strong> ${esc(item.optionalAddOns.join(" · "))}</li>
           </ul>
           ${item.notes ? `<p class="service-note-box">${esc(item.notes)}</p>` : ""}
           <div class="service-market-foot">
-            <a class="book-btn" href="${esc(buildBookingUrl(item))}">Book This Service &nearr;</a>
+            <a class="book-btn" href="${esc(buildBookingUrl(item))}">${item.id === "political-campaign-run" ? "View package & book" : "Book Service"} &nearr;</a>
           </div>
         </div>
       </article>
@@ -206,71 +133,88 @@ function renderServiceCards() {
     .join("");
 }
 
-function renderPricingTabs() {
-  const mount = document.querySelector("#pricing-group-tabs");
+function renderAgencyPillars() {
+  const mount = document.querySelector("#agency-pillar-grid");
   if (!mount) return;
-  const groups = [
-    { id: "all", label: "All Pricing" },
-    { id: "individual", label: "Individual Services" },
-    { id: "monthly", label: "Monthly Packages" },
-    { id: "combined", label: "Combined Packages" },
-    { id: "custom", label: "Custom Quotations" }
+  const showPricing = mount.dataset.showPricing !== "false";
+  const packageByPillar = new Map(servicePackages.map((servicePackage) => [servicePackage.pillarId, servicePackage]));
+  const serviceById = new Map(catalogServices.map((service) => [service.id, service]));
+  mount.innerHTML = agencyPillars.map((pillar, index) => {
+    const servicePackage = packageByPillar.get(pillar.id);
+    const firstPlan = servicePackage?.plans?.[0];
+    const firstService = (servicePackage?.serviceItemIds || pillar.serviceItemIds || [])
+      .map((id) => serviceById.get(id))
+      .find(Boolean);
+    const serviceExamples = (pillar.serviceItemIds || [])
+      .map((id) => serviceById.get(id))
+      .filter(Boolean);
+    const exampleText = serviceExamples.slice(0, 2).map((service) => service.name).join(" · ");
+    const additionalCount = Math.max(0, serviceExamples.length - 2);
+    return `
+    <article class="agency-pillar-card ${pillar.featured ? "agency-pillar-featured" : ""}" data-pillar-id="${esc(pillar.id)}" style="--pillar-index:${index}">
+      <div class="agency-pillar-card-top">
+        <span class="agency-pillar-number">${String(index + 1).padStart(2, "0")}</span>
+        <span class="agency-pillar-kicker">${pillar.id === "political-campaign-management" ? "SPECIALIST PRACTICE" : "AGENCY SERVICE"}</span>
+      </div>
+      <h3>${esc(pillar.label)}</h3>
+      <p>${esc(pillar.shortDescription)}</p>
+      <div class="agency-pillar-examples">
+        <span>AVAILABLE SERVICES</span>
+        <strong>${esc(exampleText || "Scope tailored to your brief")}${additionalCount ? ` <small>+${additionalCount} more</small>` : ""}</strong>
+      </div>
+      ${showPricing ? `
+        <div class="agency-pillar-price">
+          <span>STARTING POINT</span>
+          <strong>${esc(firstPlan?.priceLabel || firstService?.priceLabel || "Custom quotation")}</strong>
+          <small>${esc(servicePackage?.priceNote || firstService?.notes || "Final scope is confirmed in your proposal.")}</small>
+        </div>
+      ` : ""}
+      <a href="${esc(pillar.detailHref)}">Explore service <span aria-hidden="true">&nearr;</span></a>
+    </article>
+    `;
+  }).join("");
+}
+
+function renderAgencyCatalogFacts() {
+  const mount = document.querySelector("#agency-market-facts");
+  if (!mount) return;
+  const pricedItems = builderItems.filter((item) => !item.quoteOnly).length;
+  const quoteItems = builderItems.filter((item) => item.quoteOnly).length;
+  const facts = [
+    { value: String(catalogCategories.length), label: "existing service categories" },
+    { value: String(catalogServices.length), label: "listed service options" },
+    { value: String(pricedItems), label: "builder items with starting rates" },
+    { value: String(quoteItems), label: "builder items quoted to scope" }
   ];
-  mount.innerHTML = groups
-    .map(
-      (g) =>
-        `<button type="button" class="market-tab" role="tab" data-pgroup="${esc(g.id)}" aria-selected="${activePricingGroup === g.id}">${esc(g.label)}</button>`
-    )
-    .join("");
-
-  mount.querySelectorAll("[data-pgroup]").forEach((btn) => {
-    btn.addEventListener("click", () => {
-      activePricingGroup = btn.dataset.pgroup;
-      renderPricingTabs();
-      renderPricingGrid();
-    });
-  });
+  mount.innerHTML = facts.map((fact) => `
+    <div><strong>${esc(fact.value)}</strong><span>${esc(fact.label)}</span></div>
+  `).join("");
 }
 
-function renderPricingGrid() {
-  const mount = document.querySelector("#pricing-grid");
+function renderAgencyPackages() {
+  const mount = document.querySelector("#agency-package-grid");
   if (!mount) return;
-  const items =
-    activePricingGroup === "all"
-      ? catalogServices
-      : catalogServices.filter((s) => s.pricingGroup === activePricingGroup);
-
-  mount.innerHTML = items
-    .map(
-      (item) => `
-      <article class="pricing-card">
-        <div>
-          <div class="pricing-card-head">
-            <div>
-              <span class="muted-note" style="font-size:10px;font-weight:700;text-transform:uppercase;letter-spacing:.1em">${esc(item.categoryLabel)}</span>
-              <h3>${esc(item.name)}</h3>
-            </div>
-            <span class="pricing-tag">${esc(item.priceLabel)}</span>
-          </div>
-          <p class="service-market-desc" style="margin-top:12px">${esc(item.shortDescription)}</p>
-          <div class="pricing-cols">
-            <div>
-              <h4>What's Included</h4>
-              <ul>${item.deliverables.map((d) => `<li>${esc(d)}</li>`).join("")}</ul>
-              <p style="margin:8px 0 0"><strong>Timeline:</strong> ${esc(item.timeline)}<br /><strong>Revisions:</strong> ${esc(item.revisions)}</p>
-            </div>
-            <div>
-              <h4>Exclusions &amp; Notes</h4>
-              <ul>${item.excluded.map((ex) => `<li>${esc(ex)}</li>`).join("")}</ul>
-              ${item.notes ? `<p style="margin:8px 0 0;color:#8e3424">${esc(item.notes)}</p>` : ""}
-            </div>
-          </div>
+  const pillarById = new Map(agencyPillars.map((pillar) => [pillar.id, pillar]));
+  const serviceById = new Map(catalogServices.map((service) => [service.id, service]));
+  mount.innerHTML = servicePackages.map((servicePackage) => {
+    const pillar = pillarById.get(servicePackage.pillarId);
+    if (!pillar) return "";
+    const plans = servicePackage.plans || (servicePackage.serviceItemIds || [])
+      .map((id) => serviceById.get(id))
+      .filter(Boolean)
+      .map((service) => ({ name: service.name, priceLabel: service.priceLabel }));
+    return `
+      <article class="agency-package-card">
+        <div class="agency-package-heading">
+          <span>${esc(pillar.label)}</span>
+          <h3>${esc(servicePackage.title)}</h3>
         </div>
-        <a class="book-btn" href="${esc(buildBookingUrl(item))}">Book This Service &nearr;</a>
+        <ul>${plans.map((plan) => `<li><span>${esc(plan.name)}</span><strong>${esc(plan.priceLabel)}</strong></li>`).join("")}</ul>
+        <p>${esc(servicePackage.priceNote || "Final deliverables and scope are confirmed in your proposal.")}</p>
+        <a href="${esc(buildServiceEnquiryUrl({ pillarId: pillar.id, packageName: servicePackage.title }))}">Discuss this service <span aria-hidden="true">&nearr;</span></a>
       </article>
-    `
-    )
-    .join("");
+    `;
+  }).join("");
 }
 
 function renderPackageBuilder() {
@@ -284,11 +228,13 @@ function renderPackageBuilder() {
         <input type="checkbox" id="bld-${esc(item.id)}" data-bld-check="${esc(item.id)}" ${state.selected ? "checked" : ""} />
         <label class="builder-row-info" for="bld-${esc(item.id)}">
           <strong>${esc(item.label)}</strong>
-          <span>Starting at ${formatInr(item.unitPriceInr)} / ${esc(item.unit)}</span>
+          <span>${item.quoteOnly ? "Custom quotation" : `Starting at ${formatInr(item.unitPriceInr)} / ${esc(item.unit)}`}</span>
         </label>
         <div class="qty-control">
-          <label for="qty-${esc(item.id)}" class="muted-note" style="font-size:10px">Qty</label>
-          <input id="qty-${esc(item.id)}" type="number" min="1" max="${item.maxQty}" value="${state.qty}" data-bld-qty="${esc(item.id)}" ${state.selected ? "" : "disabled"} />
+          ${item.quoteOnly
+            ? '<span class="muted-note" style="font-size:10px">Scoped to brief</span>'
+            : `<label for="qty-${esc(item.id)}" class="muted-note" style="font-size:10px">Qty</label>
+               <input id="qty-${esc(item.id)}" type="number" min="1" max="${item.maxQty}" value="${state.qty}" data-bld-qty="${esc(item.id)}" ${state.selected ? "" : "disabled"} />`}
         </div>
       </div>
     `;
@@ -321,16 +267,15 @@ function updateBuilderSummary() {
   const ctaEl = document.querySelector("#builder-book-cta");
   if (!estimateEl || !listEl || !ctaEl) return;
 
-  let total = 0;
+  const estimate = calculatePackageBuilderEstimate(builderItems, builderState);
   const chosen = [];
   const serviceValues = new Set();
 
-  for (const item of builderItems) {
-    const st = builderState.get(item.id);
-    if (!st || !st.selected) continue;
-    const sub = item.unitPriceInr * st.qty;
-    total += sub;
-    chosen.push(`${st.qty}x ${item.label} (${formatInr(sub)})`);
+  for (const selection of estimate.selectedItems) {
+    const { item, quantity, amount } = selection;
+    chosen.push(selection.quoteOnly
+      ? `${item.label} (custom quotation)`
+      : `${quantity}x ${item.label} (${formatInr(amount)})`);
     serviceValues.add(item.serviceValue);
   }
 
@@ -343,24 +288,35 @@ function updateBuilderSummary() {
     return;
   }
 
-  estimateEl.textContent = `Indicative ~${formatInr(total)}`;
+  estimateEl.textContent = estimate.total > 0
+    ? `Indicative ~${formatInr(estimate.total)}${estimate.requiresQuote ? " + custom quotation" : ""}`
+    : "Custom quotation required";
   estimateEl.style.fontSize = "";
   listEl.innerHTML = chosen.map((c) => `<li>${esc(c)}</li>`).join("");
-  ctaEl.innerHTML = `Book Custom Package <span aria-hidden="true">&nearr;</span>`;
+  ctaEl.innerHTML = `${estimate.requiresQuote ? "Request Custom Quote" : "Book Custom Package"} <span aria-hidden="true">&nearr;</span>`;
 
   const params = new URLSearchParams();
   params.set("type", "other");
   params.set("services", [...serviceValues].join(","));
   params.set("pkg", `Custom Package: ${chosen.join(" + ")}`);
-  params.set("estimate", `Indicative estimate: ${formatInr(total)} (excluding ad spend & shoot extras)`);
-  params.set("notes", `Selected services via Package Builder:\n- ${chosen.join("\n- ")}\nIndicative Estimate: ${formatInr(total)}`);
+  params.set("estimate", estimate.requiresQuote
+    ? `${estimate.total > 0 ? `Indicative baseline: ${formatInr(estimate.total)} plus ` : ""}custom quotation required (excluding advertising spend and third-party costs)`
+    : `Indicative estimate: ${formatInr(estimate.total)} (excluding advertising spend and third-party costs)`);
+  params.set("notes", `Selected services via Package Builder:\n- ${chosen.join("\n- ")}\n${estimate.requiresQuote ? "At least one selected service requires a custom quotation." : `Indicative Estimate: ${formatInr(estimate.total)}`}`);
   ctaEl.setAttribute("href", `start-project.html?${params.toString()}`);
 }
 
 function renderFaq() {
   const mount = document.querySelector("#faq-list");
   if (!mount) return;
-  mount.innerHTML = FAQ_ITEMS.map(
+  const items = FAQ_ITEMS
+    .map((item, index) => ({ item, index }))
+    .sort((a, b) => {
+      const priority = Number(/political|election/i.test(b.item.q)) - Number(/political|election/i.test(a.item.q));
+      return priority || a.index - b.index;
+    })
+    .map(({ item }) => item);
+  mount.innerHTML = items.map(
     (f) => `
     <details class="faq-item">
       <summary>${esc(f.q)}</summary>
@@ -370,13 +326,203 @@ function renderFaq() {
   ).join("");
 }
 
+function getQuickCampaignLoginHref(switchAccount = false) {
+  const params = new URLSearchParams({
+    role: "CLIENT",
+    redirect: "index.html?resumeQuickCampaign=1#quick-campaign-form"
+  });
+  if (switchAccount) params.set("switch", "1");
+  return `login.html?${params.toString()}`;
+}
+
+function saveQuickCampaignDraft(form) {
+  const controls = Array.from(form.elements).filter((control) => control.name);
+  const draft = controls.map((control, index) => ({
+    index,
+    name: control.name,
+    value: control.value,
+    checked: Boolean(control.checked),
+    type: control.type
+  }));
+  try {
+    sessionStorage.setItem("quick-campaign-draft", JSON.stringify(draft));
+    return true;
+  } catch (error) {
+    console.error("Unable to preserve the campaign enquiry before sign-in.", error);
+    return false;
+  }
+}
+
+function restoreQuickCampaignDraft(form) {
+  if (new URLSearchParams(window.location.search).get("resumeQuickCampaign") !== "1") return "missing";
+  try {
+    const serialized = sessionStorage.getItem("quick-campaign-draft");
+    if (!serialized) return "missing";
+    const draft = JSON.parse(serialized);
+    if (!Array.isArray(draft)) throw new Error("Saved form data has an invalid format.");
+    const controls = Array.from(form.elements).filter((control) => control.name);
+    for (const entry of draft) {
+      const control = controls[entry.index];
+      if (!control || control.name !== entry.name) continue;
+      if (entry.type === "checkbox" || entry.type === "radio") control.checked = Boolean(entry.checked);
+      else control.value = String(entry.value ?? "");
+    }
+    sessionStorage.removeItem("quick-campaign-draft");
+    return "restored";
+  } catch (error) {
+    console.error("Unable to restore the campaign enquiry.", error);
+    return "failed";
+  } finally {
+    const nextUrl = new URL(window.location.href);
+    nextUrl.searchParams.delete("resumeQuickCampaign");
+    window.history.replaceState(null, "", `${nextUrl.pathname}${nextUrl.search}${nextUrl.hash}`);
+  }
+}
+
+function bindQuickCampaignForm() {
+  const form = document.querySelector("#quick-campaign-form");
+  const statusEl = document.querySelector("#quick-campaign-status");
+  if (!form || !statusEl) return;
+  const draftStatus = restoreQuickCampaignDraft(form);
+  const typeSelect = form.elements.projectType;
+  const complianceField = form.querySelector("#quick-compliance-field");
+  const complianceChoice = form.elements.politicalCompliance;
+  const constituencyField = form.elements.constituency;
+  const constituencyLabel = form.querySelector('label[for="qc-constituency"]');
+  const updatePoliticalCompliance = () => {
+    const isPolitical = typeSelect.value === "Political / Election Campaign";
+    complianceField.hidden = !isPolitical;
+    complianceChoice.required = isPolitical;
+    constituencyField.required = isPolitical;
+    constituencyLabel.textContent = isPolitical ? "Constituency / District *" : "Campaign area / location";
+    constituencyField.placeholder = isPolitical ? "e.g. Lucknow, Bareilly or Gorakhpur" : "Optional; e.g. city, district or market";
+    if (!isPolitical) complianceChoice.checked = false;
+  };
+  typeSelect.addEventListener("change", updatePoliticalCompliance);
+  updatePoliticalCompliance();
+  if (draftStatus === "failed") {
+    statusEl.hidden = false;
+    statusEl.textContent = "Your saved campaign enquiry could not be restored. Please review the form before submitting.";
+  }
+
+  form.addEventListener("submit", async (e) => {
+    e.preventDefault();
+    const fd = new FormData(form);
+    const projectType = String(fd.get("projectType") || "");
+    const isPolitical = projectType === "Political / Election Campaign";
+    if (isPolitical && !complianceChoice.checked) {
+      complianceChoice.setCustomValidity("Confirm political campaign authorization and compliance requirements.");
+      complianceChoice.reportValidity();
+      complianceChoice.focus();
+      return;
+    }
+    complianceChoice.setCustomValidity("");
+    try {
+      const authContext = await api("/api/auth/me");
+      if (!authContext.user) {
+        if (!saveQuickCampaignDraft(form)) {
+          statusEl.hidden = false;
+          statusEl.style.color = "#ff765e";
+          statusEl.textContent = "Sign-in is required, but this browser could not preserve your brief. Copy it before opening the login page.";
+          return;
+        }
+        window.location.assign(getQuickCampaignLoginHref());
+        return;
+      }
+      if (authContext.user.role !== "CLIENT") {
+        if (!saveQuickCampaignDraft(form)) {
+          statusEl.hidden = false;
+          statusEl.style.color = "#ff765e";
+          statusEl.textContent = "A Client / Brand account is required, and this browser could not preserve your brief. Copy it before switching accounts.";
+          return;
+        }
+        statusEl.hidden = false;
+        statusEl.style.color = "#ff765e";
+        statusEl.replaceChildren(
+          document.createTextNode("A Client / Brand account is required to send a project enquiry. "),
+          Object.assign(document.createElement("a"), {
+            href: getQuickCampaignLoginHref(true),
+            textContent: "Sign in with a client account"
+          })
+        );
+        return;
+      }
+    } catch (error) {
+      statusEl.hidden = false;
+      statusEl.style.color = "#ff765e";
+      statusEl.textContent = error.message || "Unable to verify your sign-in. Please try again.";
+      return;
+    }
+    const constituency = String(fd.get("constituency") || "").trim();
+    const campaignBrief = String(fd.get("description") || "").trim();
+    const serviceMap = {
+      "Digital PR & Personal Branding": "PR and media relations",
+      "Political / Election Campaign": "Political campaign and voter outreach",
+      "Meta Ads & Performance Marketing": "Meta Ads",
+      "Brand & Product Growth": "Brand and product growth",
+      "Content Production & Creative Media": "Content strategy and production",
+      "Social Media Management": "Social media management",
+      "Influencer & Creator Marketing": "Influencer and creator marketing",
+      "Other / Custom Project": "Other / Custom Project"
+    };
+    const payload = {
+      fullName: String(fd.get("fullName") || "").trim(),
+      email: String(fd.get("email") || "").trim(),
+      phone: String(fd.get("phone") || "").trim(),
+      company: String(fd.get("company") || "").trim(),
+      projectType,
+      services: [serviceMap[projectType] || "Other / Custom Project"],
+      selectedPackage: `360° Agency Enquiry — ${projectType}`,
+      description: `${isPolitical ? `Uttar Pradesh constituency/district: ${constituency}\n\n` : (constituency ? `Campaign area/location: ${constituency}\n\n` : "")}Project brief: ${campaignBrief}${isPolitical ? "\n\nPolitical campaign compliance: Client confirmed applicable Meta authorization/disclaimers, ECI/MCMC requirements and transparent campaign expenditure records." : ""}`,
+      timeline: String(fd.get("timeline") || "Within 1 month")
+    };
+
+    try {
+      const res = await fetch("/api/enquiries", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        credentials: "same-origin",
+        body: JSON.stringify(payload)
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        const error = new Error(data.error || `Submission failed (${res.status})`);
+        error.status = res.status;
+        throw error;
+      }
+      statusEl.hidden = false;
+      statusEl.style.color = "#d8f36a";
+      statusEl.textContent = `Project brief received — Reference ${data.enquiry.refCode}. Track in Client Portal.`;
+      form.reset();
+      updatePoliticalCompliance();
+    } catch (err) {
+      if (err.status === 401 && saveQuickCampaignDraft(form)) {
+        window.location.assign(getQuickCampaignLoginHref());
+        return;
+      }
+      statusEl.hidden = false;
+      statusEl.style.color = "#ff765e";
+      statusEl.textContent = err.message || "Unable to submit brief right now.";
+    }
+  });
+}
+
 async function initMarketplace() {
   try {
     const res = await fetch("/api/services");
     if (res.ok) {
       const data = await res.json();
+      if (Array.isArray(data.categories) && data.categories.length > 0) {
+        catalogCategories = data.categories;
+      }
       if (Array.isArray(data.services) && data.services.length > 0) {
         catalogServices = data.services;
+      }
+      if (Array.isArray(data.agencyPillars) && data.agencyPillars.length > 0) {
+        agencyPillars = data.agencyPillars;
+      }
+      if (Array.isArray(data.servicePackages) && data.servicePackages.length > 0) {
+        servicePackages = data.servicePackages;
       }
       if (Array.isArray(data.packageBuilderItems) && data.packageBuilderItems.length > 0) {
         builderItems = data.packageBuilderItems;
@@ -391,13 +537,14 @@ async function initMarketplace() {
     // Fallback to imported centralized service-catalog.js
   }
 
-  renderNeedTodayCards();
+  renderAgencyPillars();
+  renderAgencyCatalogFacts();
+  renderAgencyPackages();
   renderServiceTabs();
   renderServiceCards();
-  renderPricingTabs();
-  renderPricingGrid();
   renderPackageBuilder();
   renderFaq();
+  bindQuickCampaignForm();
 }
 
 initMarketplace();

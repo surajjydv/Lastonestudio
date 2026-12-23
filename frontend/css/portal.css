@@ -361,6 +361,9 @@
   display: grid;
   gap: 14px;
 }
+.portal-form[hidden] {
+  display: none;
+}
 .portal-form-row {
   display: grid;
   grid-template-columns: 1fr 1fr;

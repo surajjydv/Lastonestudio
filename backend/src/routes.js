@@ -16,7 +16,9 @@ import { PROJECT_CATEGORIES, WORKFLOW_STAGES, recordAuditEvent, withTransaction 
 import { buildCourseCurriculum, buildInternshipCurriculum, gradeQuiz, sanitizeQuizForClient } from "./curriculum-data.js";
 import { ROLES, canAssignRole, hasPermission } from "./permissions.js";
 import {
+  AGENCY_SERVICE_PILLARS,
   PACKAGE_BUILDER_ITEMS,
+  SERVICE_PACKAGES,
   SERVICE_CATEGORIES,
   SERVICE_ITEMS
 } from "../../frontend/js/service-catalog.js";
@@ -139,6 +141,37 @@ function googleOAuthConfigured() {
     process.env.GOOGLE_CLIENT_SECRET &&
     process.env.GOOGLE_REDIRECT_URI
   );
+}
+
+function getSafeOAuthReturnPath(value) {
+  if (typeof value !== "string" || value.length > 2048) return "";
+  try {
+    const target = new URL(value, "http://localhost");
+    if (
+      target.origin !== "http://localhost" ||
+      target.username ||
+      target.password ||
+      !/^\/[a-z0-9-]+\.html$/i.test(target.pathname)
+    ) return "";
+    return `${target.pathname}${target.search}${target.hash}`;
+  } catch {
+    return "";
+  }
+}
+
+function getOAuthReturnPath(state) {
+  try {
+    const payload = JSON.parse(Buffer.from(state, "base64url").toString("utf8"));
+    if (
+      typeof payload.nonce !== "string" ||
+      !/^[A-Za-z0-9_-]{43}$/.test(payload.nonce) ||
+      typeof payload.returnPath !== "string"
+    ) return null;
+    const safePath = getSafeOAuthReturnPath(payload.returnPath);
+    return safePath === payload.returnPath ? safePath : null;
+  } catch {
+    return null;
+  }
 }
 
 function emailOtpConfigured() {
@@ -339,7 +372,10 @@ export async function handleApiRequest(req, res, db, url, mailer) {
       }
       const requestedRole = String(url.searchParams.get("role") || "STUDENT").toUpperCase();
       const role = requestedRole === "CLIENT" ? "CLIENT" : "STUDENT";
-      const state = crypto.randomBytes(32).toString("base64url");
+      const state = Buffer.from(JSON.stringify({
+        nonce: crypto.randomBytes(32).toString("base64url"),
+        returnPath: getSafeOAuthReturnPath(url.searchParams.get("redirect") || "")
+      })).toString("base64url");
       const now = new Date();
       await db.prepare("DELETE FROM google_oauth_states WHERE expires_at < ?").run(now.toISOString());
       await db.prepare(
@@ -383,6 +419,10 @@ export async function handleApiRequest(req, res, db, url, mailer) {
         "DELETE FROM google_oauth_states WHERE state_hash = ? AND expires_at > ? RETURNING role"
       ).get(stateHash, new Date().toISOString());
       if (!oauthState) {
+        return json(res, 400, { error: "Google sign-in state is invalid or expired." }, { "Set-Cookie": clearStateCookie });
+      }
+      const returnPath = getOAuthReturnPath(state);
+      if (returnPath === null) {
         return json(res, 400, { error: "Google sign-in state is invalid or expired." }, { "Set-Cookie": clearStateCookie });
       }
 
@@ -459,7 +499,7 @@ export async function handleApiRequest(req, res, db, url, mailer) {
       if (result.verifyMailbox) return json(res, 403, { error: "Use email sign-in to verify this mailbox." }, { "Set-Cookie": clearStateCookie });
       if (result.forbidden) return json(res, 403, { error: "Use your studio account sign-in method." }, { "Set-Cookie": clearStateCookie });
       if (result.conflict) return json(res, 409, { error: "This email is already linked to another Google account." }, { "Set-Cookie": clearStateCookie });
-      const redirectPath = result.account.role === "CLIENT" ? "/client-portal.html" : "/student-portal.html";
+      const redirectPath = returnPath || (result.account.role === "CLIENT" ? "/client-portal.html" : "/student-portal.html");
       const baseUrl = process.env.APP_BASE_URL || new URL(process.env.GOOGLE_REDIRECT_URI).origin;
       res.writeHead(302, {
         Location: new URL(redirectPath, baseUrl).toString(),
@@ -532,7 +572,9 @@ export async function handleApiRequest(req, res, db, url, mailer) {
     if (method === "GET" && pathname === "/api/services") {
       return json(res, 200, {
         categories: SERVICE_CATEGORIES,
+        agencyPillars: AGENCY_SERVICE_PILLARS,
         services: SERVICE_ITEMS,
+        servicePackages: SERVICE_PACKAGES,
         packageBuilderItems: PACKAGE_BUILDER_ITEMS
       });
     }
@@ -620,6 +662,10 @@ export async function handleApiRequest(req, res, db, url, mailer) {
 
     // --- CLIENT ENQUIRIES & PORTAL ---
     if (method === "POST" && pathname === "/api/enquiries") {
+      if (!user) return json(res, 401, { error: "Sign in with a client account to submit an enquiry." });
+      if (!hasPermission(user, "enquiries.create")) {
+        return json(res, 403, { error: "A client account is required to submit an enquiry." });
+      }
       const body = await readJsonBody(req);
       const fullName = String(body.fullName || "").trim();
       const email = String(body.email || "").trim().toLowerCase();
@@ -637,7 +683,7 @@ export async function handleApiRequest(req, res, db, url, mailer) {
         return json(res, 400, { error: "All reference links must use http:// or https://." });
       }
 
-      const matchedClient = user?.role === "CLIENT" ? user.id : (await db.prepare("SELECT id FROM users WHERE email = ? AND role = 'CLIENT'").get(email))?.id || null;
+      const matchedClient = user.id;
       const refCode = `ENQ-${new Date().getFullYear()}-${crypto.randomBytes(8).toString("hex").toUpperCase()}`;
       const now = new Date().toISOString();
 
@@ -841,6 +887,10 @@ export async function handleApiRequest(req, res, db, url, mailer) {
 
     // Pathway B: Direct Internship Application (independent of course purchase)
     if (method === "POST" && pathname === "/api/internships/apply") {
+      if (!user) return json(res, 401, { error: "Sign in with a learner account to submit an internship application." });
+      if (!["STUDENT", "INTERN", "PROFESSIONAL"].includes(user.role)) {
+        return json(res, 403, { error: "A learner account is required to apply for an internship." });
+      }
       const body = await readJsonBody(req);
       const trackId = Number(body.trackId);
       const applicantName = String(body.applicantName || user?.name || "").trim();

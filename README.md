@@ -4,7 +4,7 @@ Digital platform for **LAST ONE STUDIO**, combining commercial media production 
 
 ## Features
 
-- **Client Service Marketplace (`index.html`, `service-catalog.js`, `marketplace.js`)**: Explore 7 creative service categories with configurable INR starting prices, deliverables, timelines, revision policies, an interactive Custom Package Builder with indicative estimates, and direct booking links.
+- **Client Service Marketplace (`index.html`, `services.html`, `packages.html`, `service-catalog.js`, `marketplace.js`)**: One centralized service catalog preserves the existing 8 category IDs and adds digital PR, personal branding, political campaign support, Meta Ads, lead generation, product growth, creator collaborations, social management, and campaign production. Dedicated Services and Packages pages reuse the same catalog, pricing, filters, and package builder; service cards include INR starting prices or custom quotations, deliverables, timelines, revision policies, optional add-ons, and booking links.
 - **Media & Production Showcase**: Dedicated pages for film production, commercials, photography and videography, post-production, digital creative, and concept portfolio studies.
 - **Client Enquiry & Portal (`start-project.html`, `client-portal.html`)**: Submit project briefs, review studio quotations, approve scopes, track delivery milestones, access QA-approved deliverables, and submit closing feedback.
 - **Creative Academy (`academy.html`, `login.html`)**: 24 courses across filmmaking, post-production, photography, design, and digital marketing — including free courses open to every registered user and paid online cohorts in INR.
@@ -14,7 +14,7 @@ Digital platform for **LAST ONE STUDIO**, combining commercial media production 
 
 ## Architecture
 
-- **Frontend**: Vanilla HTML pages in `frontend/`, stylesheets in `frontend/css/`, and ES modules in `frontend/js/`. The server preserves the existing page and asset URLs, so the UI and navigation remain unchanged.
+- **Frontend**: Vanilla HTML pages in `frontend/`, stylesheets in `frontend/css/`, and ES modules in `frontend/js/`. Static pages share the centralized catalog where applicable; agency Services and Packages are available as dedicated pages alongside the homepage.
 - **Backend**: Node.js HTTP server in `backend/server.js`, with database, authentication, permissions, and API routes in `backend/src/`.
 - **Persistence**: Local SQLite database (`data/lastone.db`) by default, or Supabase Postgres when `SUPABASE_DB_URL` is configured. Both are seeded on first startup with catalog and demo data where enabled.
 
