@@ -72,15 +72,14 @@ export function renderAuthStrip(container, user, { allowedRoles = [], demoEnable
   container.innerHTML = `
     <div class="auth-strip">
       <div class="auth-strip-info">
-        ${
-          user
-            ? `<span class="role-pill">${esc(user.role)}</span>
+        ${user
+      ? `<span class="role-pill">${esc(user.role)}</span>
                <strong>${esc(user.name)}</strong>
                <span style="opacity:.75">${esc(user.email)}</span>
                ${!roleOk && allowedRoles.length ? `<span class="role-pill coral">Requires ${esc(allowedRoles.join(" / "))}</span>` : ""}`
-            : `<span class="role-pill muted">GUEST</span>
+      : `<span class="role-pill muted">GUEST</span>
                <span>${demoEnabled ? "Sign in or select a demo account to interact with the studio database." : "Sign in with your account to access your workspace."}</span>`
-        }
+    }
       </div>
       <div class="auth-strip-actions">
         ${showDemoBtn("CLIENT", "Demo Client")}
@@ -364,19 +363,18 @@ export function openCurriculumModal({ type, item, onQuizComplete }) {
         <div class="curriculum-modal-body">
           <div class="chapter-tabs" role="group" aria-label="Chapters and quiz">
             ${chapters
-              .map(
-                (c, i) =>
-                  `<button type="button" class="chapter-tab" data-ch-idx="${i}" aria-pressed="${i === activeChapterIdx}">Ch ${i + 1}: ${esc(c.title)}</button>`
-              )
-              .join("")}
+        .map(
+          (c, i) =>
+            `<button type="button" class="chapter-tab" data-ch-idx="${i}" aria-pressed="${i === activeChapterIdx}">Ch ${i + 1}: ${esc(c.title)}</button>`
+        )
+        .join("")}
             <button type="button" class="chapter-tab" data-ch-idx="quiz" aria-pressed="${activeChapterIdx === "quiz"}">Quiz (${quiz.length} Qs)</button>
           </div>
 
-          ${
-            activeChapterIdx === "quiz"
-              ? renderQuizSection(quiz)
-              : ch
-                ? `
+          ${activeChapterIdx === "quiz"
+        ? renderQuizSection(quiz)
+        : ch
+          ? `
               <div class="portal-card">
                 <div class="record-head">
                   <h3 style="margin:0">${esc(ch.title)}</h3>
@@ -401,8 +399,8 @@ export function openCurriculumModal({ type, item, onQuizComplete }) {
                 </div>
               </div>
             `
-                : `<p class="muted-note">No chapters available.</p>`
-          }
+          : `<p class="muted-note">No chapters available.</p>`
+      }
         </div>
       </div>
     `;
@@ -475,26 +473,26 @@ export function openCurriculumModal({ type, item, onQuizComplete }) {
           <p class="muted-note">Answer all ${questions.length} questions and submit for instant server grading.</p>
         </div>
         ${questions
-          .map(
-            (q, idx) => `
+        .map(
+          (q, idx) => `
           <div class="quiz-question">
             <p>${idx + 1}. ${esc(q.question)}</p>
             <div class="quiz-options">
               ${q.options
-                .map(
-                  (opt, oIdx) => `
+              .map(
+                (opt, oIdx) => `
                 <label>
                   <input type="radio" name="q-${idx}" value="${oIdx}" required />
                   <span>${esc(opt)}</span>
                 </label>`
-                )
-                .join("")}
+              )
+              .join("")}
             </div>
             <div id="quiz-fb-${idx}" class="quiz-feedback" hidden></div>
           </div>
         `
-          )
-          .join("")}
+        )
+        .join("")}
         <div id="quiz-result-summary" class="quiz-feedback" hidden></div>
         <div class="inline-actions">
           <button type="submit" class="btn-dark">Submit Quiz &amp; Grade &rarr;</button>
