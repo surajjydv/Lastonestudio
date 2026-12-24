@@ -35,11 +35,6 @@ const ROLE_PERMISSIONS = {
     "curriculum.manage"
   ]),
   ADMIN: new Set([
-    "users.read",
-    "users.manage_staff",
-    "settings.read",
-    "analytics.operational",
-    "audit.read",
     "enquiries.read",
     "enquiries.quote",
     "enquiries.convert",

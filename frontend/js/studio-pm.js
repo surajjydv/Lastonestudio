@@ -72,9 +72,8 @@ async function render() {
     return;
   }
 
-  const isOwnerOrAdmin = ["OWNER", "ADMIN"].includes(currentUser.role);
   const canManageProjects = ["OWNER", "ADMIN", "PM"].includes(currentUser.role);
-  const canScreenTalent = ["OWNER", "ADMIN", "MENTOR"].includes(currentUser.role);
+  const canScreenTalent = currentUser.role === "MENTOR";
 
   const availableTabs = [
     { id: "projects", label: canManageProjects ? "Projects & Task Breakdown" : "Assigned Projects" },
@@ -96,6 +95,16 @@ async function render() {
     const { enquiries, projects, tasks, applications, enrollments, workflowStages, projectCategories, mentors } = data;
 
     mount.innerHTML = `
+      ${currentUser.role === "OWNER" ? `
+        <section class="portal-card owner-admin-entry" aria-labelledby="owner-admin-title">
+          <div>
+            <p class="eyebrow">OWNER WORKSPACE</p>
+            <h2 id="owner-admin-title">Admin management</h2>
+            <p class="muted-note">Manage users, enquiries, services, courses, and internship tracks from their separate pages.</p>
+          </div>
+          <a class="btn-dark" href="admin-dashboard.html">Open admin dashboard &rarr;</a>
+        </section>
+      ` : ""}
       <div class="kpi-row">
         <div class="kpi-box"><span>Projects</span><strong>${projects.length}</strong></div>
         <div class="kpi-box"><span>Pending Mentor QA</span><strong>${tasks.filter((t) => t.status === "MENTOR_REVIEW").length}</strong></div>

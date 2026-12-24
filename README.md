@@ -78,6 +78,8 @@ The backend connects to Supabase Postgres with `SUPABASE_DB_URL` from `.env.exam
 
 For local setup, copy `.env.example` to `.env` and replace the database URL with the complete connection string from Supabase Dashboard > Connect. `SUPABASE_SSL_MODE=verify-full` is the default and requires the project CA certificate. The sample file contains placeholders only; `.env` is git-ignored. The backend applies `supabase/schema.sql` on startup and revokes direct Data API access to application tables while the backend uses the database owner connection. To preserve existing local records, before the first app start run `npm run migrate:supabase` once against an empty Supabase database; this copies SQLite data without deleting the local database. Custom signup verification and password-reset OTP use Resend: configure `RESEND_API_KEY`, either a verified sender address in `RESEND_FROM` or a verified `RESEND_EMAIL_DOMAIN` (which uses `hello@<domain>`), and an `APP_SECRET` with at least 32 characters. Keep the Resend API key server-side in `.env` or your deployment environment. Google sign-in requires a Google OAuth client ID and secret, with an authorized callback URL matching `GOOGLE_REDIRECT_URI` (for example, `https://your-domain/api/auth/google/callback`).
 
+The public support assistant uses Gemini 3.1 Flash-Lite when `GEMINI_API_KEY` is configured; without it, the chat remains available in quick-help mode. Google lists this model's free tier with usage limits and notes that free-tier prompts may be used to improve Google products. The chat discloses this and advises visitors not to submit sensitive information. Keep the key server-side in `.env` or Vercel Environment Variables, never in frontend code or Git.
+
 ## Usage
 
 ### New AI workspace

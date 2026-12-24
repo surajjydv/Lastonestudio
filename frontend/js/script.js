@@ -2,6 +2,10 @@ const menuButton = document.querySelector(".menu-toggle");
 const navigation = document.querySelector(".primary-nav");
 const siteHeader = document.querySelector(".site-header");
 
+import("./support-chat.js").catch((error) => {
+  console.error("Unable to load the studio support chat.", error);
+});
+
 if (siteHeader) {
   const marquee = document.createElement("div");
   marquee.className = "site-marquee";
@@ -73,9 +77,50 @@ const revealObserver = new IntersectionObserver((entries, observer) => {
       observer.unobserve(entry.target);
     }
   });
-}, { threshold: 0.12 });
+}, { threshold: 0.08, rootMargin: "0px 0px -32px 0px" });
 
-document.querySelectorAll(".reveal").forEach((element) => revealObserver.observe(element));
+const revealSelector = [
+  ".reveal",
+  "main section:not(.hero):not(.production-hero):not(.project-hero):not(.pr-hero):not(.portal-hero):not(.campaign-detail-hero):not(.service-detail-hero) .wrap > *",
+  "main .agency-benefit-grid > *",
+  "main .agency-pillar-grid > *",
+  "main .process-grid > *",
+  "main .pathway-grid > *",
+  "main .work-grid > *",
+  "main .pr-command-list > li",
+  "main #campaign-pricing-grid > *",
+  "main #campaign-addon-pricing-grid > *"
+].join(", ");
+
+function registerRevealTargets(root) {
+  const targets = [];
+  if (root instanceof Element && root.matches(revealSelector)) targets.push(root);
+  if (root.querySelectorAll) targets.push(...root.querySelectorAll(revealSelector));
+
+  targets.forEach((element) => {
+    if (element.dataset.revealReady) return;
+    const siblingIndex = Array.from(element.parentElement.children).indexOf(element);
+    element.classList.add("reveal");
+    element.style.setProperty("--reveal-delay", `${Math.min(siblingIndex, 4) * 70}ms`);
+    element.dataset.revealReady = "true";
+    revealObserver.observe(element);
+  });
+}
+
+registerRevealTargets(document);
+
+const mainContent = document.querySelector("main");
+if (mainContent && "MutationObserver" in window) {
+  const revealMutationObserver = new MutationObserver((records) => {
+    records.forEach((record) => {
+      record.addedNodes.forEach((node) => {
+        if (node instanceof Element) registerRevealTargets(node);
+      });
+    });
+  });
+  revealMutationObserver.observe(mainContent, { childList: true, subtree: true });
+}
+
 document.querySelector("#year").textContent = new Date().getFullYear();
 
 function getCurrentPageTarget() {

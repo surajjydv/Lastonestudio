@@ -30,7 +30,8 @@ const defaultRole = ["CLIENT", "STUDENT"].includes(loginParams.get("role"))
 
 function getRoleDestination(role) {
   if (role === "CLIENT") return { href: "client-portal.html", label: "Open Client Portal" };
-  if (["OWNER", "ADMIN", "PM", "MENTOR"].includes(role)) {
+  if (role === "OWNER") return { href: "admin-dashboard.html", label: "Open Admin Dashboard" };
+  if (["ADMIN", "PM", "MENTOR"].includes(role)) {
     return { href: "studio-pm.html", label: "Open Studio PM Hub" };
   }
   return { href: "student-portal.html", label: "Open Student & Intern Portal" };

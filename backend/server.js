@@ -1,6 +1,7 @@
 import fs from "node:fs";
 import http from "node:http";
 import path from "node:path";
+import { constants as zlibConstants, createBrotliCompress, createGzip } from "node:zlib";
 import { fileURLToPath } from "node:url";
 import { cleanupExpiredSessions } from "./src/auth.js";
 import { handleAdminPageRequest } from "./src/admin-page.js";
@@ -19,6 +20,7 @@ const MIME_TYPES = {
   ".css": "text/css; charset=utf-8",
   ".js": "application/javascript; charset=utf-8",
   ".json": "application/json; charset=utf-8",
+  ".avif": "image/avif",
   ".svg": "image/svg+xml",
   ".png": "image/png",
   ".jpg": "image/jpeg",
@@ -26,6 +28,8 @@ const MIME_TYPES = {
   ".webp": "image/webp",
   ".ico": "image/x-icon"
 };
+
+const COMPRESSIBLE_EXTENSIONS = new Set([".css", ".html", ".js", ".json", ".svg"]);
 
 const BLOCKED_PREFIXES = [
   "/backend/",
@@ -48,6 +52,35 @@ const SECURITY_HEADERS = {
   "X-Frame-Options": "DENY",
   "Referrer-Policy": "strict-origin-when-cross-origin"
 };
+
+function getAcceptedEncoding(header = "") {
+  const encodings = new Map();
+  for (const token of header.split(",")) {
+    const [encoding, ...parameters] = token.trim().toLowerCase().split(";");
+    if (!encoding) continue;
+    const qualityParameter = parameters.find((parameter) => parameter.trim().startsWith("q="));
+    const quality = qualityParameter ? Number(qualityParameter.trim().slice(2)) : 1;
+    encodings.set(encoding, Number.isFinite(quality) ? quality : 0);
+  }
+
+  const quality = (encoding) => encodings.get(encoding) ?? encodings.get("*") ?? 0;
+  if (quality("br") > 0) return "br";
+  if (quality("gzip") > 0) return "gzip";
+  return null;
+}
+
+function isFreshRequest(req, etag, modifiedTime) {
+  const ifNoneMatch = req.headers["if-none-match"];
+  if (ifNoneMatch) {
+    return ifNoneMatch.split(",").some((candidate) => {
+      const tag = candidate.trim();
+      return tag === "*" || tag.replace(/^W\//, "") === etag.replace(/^W\//, "");
+    });
+  }
+
+  const ifModifiedSince = Date.parse(req.headers["if-modified-since"] || "");
+  return Number.isFinite(ifModifiedSince) && Math.floor(modifiedTime / 1000) * 1000 <= ifModifiedSince;
+}
 
 export async function createAppServer({ dbPath = process.env.DB_PATH, mailer = sendAuthEmail } = {}) {
   const db = await initDatabase(dbPath);
@@ -112,12 +145,41 @@ export async function createAppServer({ dbPath = process.env.DB_PATH, mailer = s
         return res.end("Not Found");
       }
       const ext = path.extname(resolved).toLowerCase();
-      res.writeHead(200, {
+      const cacheControl = ext === ".html"
+        ? "public, max-age=60, stale-while-revalidate=300"
+        : "public, max-age=3600, stale-while-revalidate=86400";
+      const etag = `W/"${stat.size.toString(16)}-${Math.floor(stat.mtimeMs).toString(16)}"`;
+      const canCompress = stat.size >= 1024 && COMPRESSIBLE_EXTENSIONS.has(ext);
+      const encoding = canCompress ? getAcceptedEncoding(req.headers["accept-encoding"]) : null;
+      const responseHeaders = {
         "Content-Type": MIME_TYPES[ext] || "application/octet-stream",
+        "Cache-Control": cacheControl,
+        "ETag": etag,
+        "Last-Modified": stat.mtime.toUTCString(),
+        ...(canCompress ? { "Vary": "Accept-Encoding" } : {}),
+        ...(encoding ? { "Content-Encoding": encoding } : {}),
         ...SECURITY_HEADERS
-      });
+      };
+
+      if (isFreshRequest(req, etag, stat.mtimeMs)) {
+        res.writeHead(304, responseHeaders);
+        return res.end();
+      }
+
+      res.writeHead(200, responseHeaders);
       if (req.method === "HEAD") return res.end();
-      fs.createReadStream(resolved).on("error", () => res.destroy()).pipe(res);
+
+      const source = fs.createReadStream(resolved);
+      source.on("error", () => res.destroy());
+      if (!encoding) return source.pipe(res);
+
+      const compressor = encoding === "br"
+        ? createBrotliCompress({
+            params: { [zlibConstants.BROTLI_PARAM_QUALITY]: 4 }
+          })
+        : createGzip();
+      compressor.on("error", () => res.destroy());
+      source.pipe(compressor).pipe(res);
     });
   });
 

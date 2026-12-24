@@ -17,6 +17,7 @@
 - **Verification**: `npm test` runs `tests/verify_platform.mjs` (14 tests covering marketplace catalog & booking, 24 courses, paid-course access, login page, email verification, RBAC, security boundaries, and production mode).
 
 ## Security Hardening
+- **Admin & support**: The OWNER catalog endpoints support service and package pricing overrides; admin endpoints manage courses and internship tracks. The public support chat uses optional Gemini replies with a quick-help fallback and IP rate limiting.
 - **Authentication**: Async scrypt password hashing, hashed session tokens at rest, cookie-only session delivery, strict OTP rate limiting with transactional locking, one-time payload cleanup, and fail-closed malformed hash handling.
 - **Deployment**: Production, Vercel, and Supabase disable demo accounts. Vercel fails closed without `SUPABASE_DB_URL`. Supabase defaults to `verify-full` TLS and applies RLS plus revoked API-role grants to application tables.
 - **Local deployment note**: The current ignored `.env` still uses `SUPABASE_SSL_MODE=require` because no Supabase CA certificate is configured locally. Set `SUPABASE_SSL_MODE=verify-full` with `SUPABASE_CA_CERT` or `SUPABASE_CA_CERT_PATH` before production use.

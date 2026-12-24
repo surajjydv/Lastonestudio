@@ -64,7 +64,7 @@ button, a { -webkit-tap-highlight-color: transparent; }
 .nav-dropdown-panel a:hover, .nav-dropdown-panel a:focus-visible { color: var(--acid); background: rgb(255 255 255 / 6%); }
 
 .hero { position: relative; min-height: min(820px, 100svh); min-height: max(680px, min(820px, 100svh)); display: flex; align-items: center; overflow: hidden; color: var(--white); background: var(--forest); }
-.hero-image { position: absolute; inset: 0 0 0 24%; background: url("https://images.unsplash.com/photo-1485846234645-a62644f84728?auto=format&fit=crop&w=2200&q=90") center 48% / cover no-repeat; animation: hero-arrive 1.2s cubic-bezier(.2,.7,.2,1) both; }
+.hero-image { position: absolute; inset: 0 0 0 24%; background: url("https://images.unsplash.com/photo-1485846234645-a62644f84728?auto=format&fit=crop&w=1800&q=75") center 48% / cover no-repeat; animation: hero-arrive 1.2s cubic-bezier(.2,.7,.2,1) both; }
 .hero-shade { position: absolute; inset: 0; background: linear-gradient(90deg, rgb(13 23 19 / 98%) 0%, rgb(13 23 19 / 86%) 32%, rgb(13 23 19 / 34%) 70%, rgb(13 23 19 / 25%) 100%), linear-gradient(0deg, rgb(13 23 19 / 44%), transparent 50%); }
 .hero-content { position: relative; z-index: 1; padding-top: 96px; }
 .eyebrow { margin: 0 0 26px; display: flex; align-items: center; gap: 12px; color: #788078; font-size: 10px; line-height: 1.4; font-weight: 700; letter-spacing: .11em; text-transform: uppercase; }
