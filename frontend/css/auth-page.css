@@ -14,13 +14,13 @@
 }
 
 .auth-only-shell {
-  width: min(100%, 980px);
+  width: min(100%, 560px);
   margin-inline: auto;
 }
 
 .auth-only-brand {
   width: fit-content;
-  margin: 0 auto 30px;
+  margin: 0 auto 24px;
   color: var(--white);
 }
 
@@ -40,21 +40,150 @@
   font: 600 clamp(30px, 5vw, 46px)/1.1 var(--display);
 }
 
-.auth-only-shell .auth-strip {
-  margin-bottom: 20px;
+.auth-only-heading .muted-note {
+  max-width: 430px;
+  margin: 10px auto 0;
+  color: #b6c0b7;
+  font-size: 12px;
+  line-height: 1.6;
 }
 
-.auth-only-shell .auth-panel {
-  gap: 16px;
-  margin-bottom: 20px;
+.auth-only-shell .auth-panel-single {
+  display: block;
+  margin-bottom: 0;
+  padding: 8px;
+  background: var(--white);
+  color: var(--ink);
+  border: 1px solid #cfd4ca;
+  border-radius: 20px;
+  overflow: hidden;
+  box-shadow: 0 18px 55px rgb(0 0 0 / 16%);
+}
+
+.auth-mode-tabs {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 4px;
+  padding: 4px;
+  background: #edf0e9;
+  border-radius: 12px;
+  overflow: hidden;
+}
+
+.auth-mode-tabs button {
+  min-height: 40px;
+  padding: 0 12px;
+  background: transparent;
+  color: #566158;
+  border: 0;
+  border-radius: 9px;
+  cursor: pointer;
+  font: 700 11px/1 var(--display);
+  transition: background-color .18s ease, color .18s ease;
+}
+
+.auth-mode-tabs button[aria-selected="true"] {
+  background: var(--forest);
+  color: var(--white);
+}
+
+.auth-mode-tabs button:focus-visible,
+.auth-account-note button:focus-visible {
+  outline: 2px solid #82994c;
+  outline-offset: 2px;
+}
+
+.auth-only-shell .auth-panel-single > .portal-card {
+  padding: 22px 20px 20px;
+  background: transparent;
+  border: 0;
+}
+
+.auth-only-shell .auth-panel-single > .portal-card[hidden] {
+  display: none;
+}
+
+.auth-only-shell .auth-panel-single > .portal-card h3 {
+  display: none;
+}
+
+.auth-only-shell .auth-panel-single .muted-note {
+  color: #687268;
+}
+
+.auth-only-shell .portal-field input,
+.auth-only-shell .portal-field select,
+.auth-only-shell .portal-field textarea {
+  border-radius: 9px;
+  transition: border-color .18s ease, box-shadow .18s ease;
+}
+
+.auth-only-shell .portal-field input:focus,
+.auth-only-shell .portal-field select:focus,
+.auth-only-shell .portal-field textarea:focus {
+  border-color: #66794b;
+  outline: 0;
+  box-shadow: 0 0 0 3px rgb(102 121 75 / 16%);
+}
+
+.auth-only-shell .portal-form > button {
+  min-height: 44px;
+  border-radius: 10px;
+}
+
+.auth-only-shell .auth-google-button {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  width: 100%;
+  min-height: 46px;
+  margin-top: 12px;
+  padding: 0 16px;
+  background: var(--white);
+  color: #26332b;
+  border: 1px solid #cfd4ca;
+  border-radius: 10px;
+  cursor: pointer;
+  font-size: 12px;
+  font-weight: 700;
+  opacity: 1;
+  transition: background-color .18s ease, border-color .18s ease, box-shadow .18s ease;
+}
+
+.auth-only-shell .auth-google-button:hover {
+  background: #f7f8f5;
+  border-color: #9da69a;
+  box-shadow: 0 3px 10px rgb(24 37 29 / 8%);
+}
+
+.auth-only-shell .auth-google-button svg {
+  width: 18px;
+  height: 18px;
+  flex: 0 0 auto;
+}
+
+.auth-only-shell .portal-form-row {
+  grid-template-columns: 1fr;
+}
+
+.auth-account-note {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 12px 12px 16px;
+  color: #687268;
+  font-size: 11px;
+  line-height: 1.5;
+}
+
+.auth-account-note strong {
+  color: var(--ink);
 }
 
 .auth-only-shell .portal-card {
   color: var(--ink);
-}
-
-.auth-only-shell .portal-card-dark {
-  color: var(--white);
 }
 
 .auth-only-shell #email-verification-panel,
@@ -62,6 +191,8 @@
 .auth-only-shell #signed-in-mount > .portal-card {
   width: min(100%, 560px);
   margin-inline: auto;
+  border-radius: 18px;
+  box-shadow: 0 18px 55px rgb(0 0 0 / 16%);
 }
 
 .auth-only-home {
@@ -92,12 +223,17 @@
     margin-bottom: 20px;
   }
 
-  .auth-only-shell .auth-strip {
-    padding: 14px;
-  }
-
   .auth-only-shell .portal-card,
   .auth-only-shell .portal-card-dark {
     padding: 18px;
+  }
+
+  .auth-only-shell .auth-panel-single > .portal-card {
+    padding: 18px 14px 14px;
+  }
+
+  .auth-account-note {
+    align-items: flex-start;
+    flex-direction: column;
   }
 }

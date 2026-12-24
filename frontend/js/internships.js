@@ -13,6 +13,25 @@ const confirmation = document.querySelector("#apply-confirmation");
 const errorMessage = document.querySelector("#apply-error");
 const search = document.querySelector("#track-search");
 const division = document.querySelector("#track-division");
+const authGate = document.querySelector("#application-auth-gate");
+const eligibleApplicantRoles = ["STUDENT", "INTERN", "PROFESSIONAL"];
+
+function getApplicationTarget(trackId = select.value) {
+  const target = new URL("internships.html", window.location.origin);
+  const requestedTrackId = trackId || new URLSearchParams(window.location.search).get("trackId");
+  if (requestedTrackId) target.searchParams.set("trackId", requestedTrackId);
+  target.hash = "apply-section";
+  return `${target.pathname.slice(1)}${target.search}${target.hash}`;
+}
+
+function getLoginUrl(trackId = select.value, switchAccount = false) {
+  const params = new URLSearchParams({
+    role: "STUDENT",
+    redirect: getApplicationTarget(trackId)
+  });
+  if (switchAccount) params.set("switch", "1");
+  return `login.html?${params.toString()}`;
+}
 
 function renderIdentity() {
   renderAuthStrip(document.querySelector("#auth-strip-mount"), currentUser, {
@@ -28,15 +47,20 @@ function renderIdentity() {
       await loadApplications();
     }
   });
-  if (currentUser) {
+  const canApply = currentUser && eligibleApplicantRoles.includes(currentUser.role);
+  form.hidden = !canApply;
+  authGate.hidden = Boolean(canApply);
+  if (canApply) {
     form.elements.applicantName.value = currentUser.name;
     form.elements.applicantEmail.value = currentUser.email;
+    form.elements.applicantEmail.readOnly = true;
     form.elements.portfolioUrl.value = currentUser.portfolioUrl || "";
+    document.querySelector("#application-identity").textContent = "This application will be linked to your signed-in account.";
+    return;
   }
-  form.elements.applicantEmail.readOnly = Boolean(currentUser);
-  document.querySelector("#application-identity").innerHTML = currentUser
-    ? "This application will be linked to your signed-in account."
-    : 'You can apply as a guest. To track your application, <a href="login.html?redirect=internships.html">sign in or register</a> using the same email address.';
+  authGate.innerHTML = currentUser
+    ? `<p class="muted-note">You are signed in as ${esc(currentUser.role)}. Use a learner account to apply for an internship.</p><a class="btn-dark" id="internship-login-link" href="${esc(getLoginUrl(select.value, true))}">Switch to a learner account &rarr;</a>`
+    : `<p class="muted-note">Sign in or create a learner account before submitting an internship application.</p><a class="btn-dark" id="internship-login-link" href="${esc(getLoginUrl(select.value))}">Sign in to apply &rarr;</a>`;
 }
 
 function renderTracks() {
@@ -100,7 +124,7 @@ async function loadApplications() {
   refresh.hidden = !currentUser;
   mount.setAttribute("aria-busy", String(Boolean(currentUser)));
   if (!currentUser) {
-    mount.innerHTML = '<p><a href="login.html?redirect=internships.html">Sign in or register</a> with your application email to view your status and mentor feedback.</p>';
+    mount.innerHTML = `<p><a href="${esc(getLoginUrl())}">Sign in or register</a> to apply and view application status or mentor feedback.</p>`;
     return;
   }
   mount.textContent = "Loading your applications…";
@@ -130,6 +154,10 @@ grid.addEventListener("click", event => {
   const button = event.target.closest("[data-select-track], [data-open-track]");
   if (!button) return;
   if (button.dataset.selectTrack) {
+    if (!currentUser || !eligibleApplicantRoles.includes(currentUser.role)) {
+      window.location.assign(getLoginUrl(button.dataset.selectTrack, Boolean(currentUser)));
+      return;
+    }
     select.value = button.dataset.selectTrack;
     updatePromptHint();
     document.querySelector("#apply-section").scrollIntoView({ behavior: window.matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth" });
@@ -147,6 +175,10 @@ form.elements.portfolioUrl.addEventListener("input", () => form.elements.portfol
 
 form.addEventListener("submit", async event => {
   event.preventDefault();
+  if (!currentUser || !eligibleApplicantRoles.includes(currentUser.role)) {
+    window.location.assign(getLoginUrl(select.value, Boolean(currentUser)));
+    return;
+  }
   if (submitting) return;
   const portfolio = form.elements.portfolioUrl;
   try {
@@ -191,5 +223,13 @@ async function init() {
   demoEnabled = context.demoEnabled;
   renderIdentity();
   await Promise.all([loadTracks(), loadApplications()]);
+  const requestedTrackId = new URLSearchParams(window.location.search).get("trackId");
+  if (currentUser && requestedTrackId && tracks.some((track) => String(track.id) === requestedTrackId)) {
+    select.value = requestedTrackId;
+    updatePromptHint();
+    document.querySelector("#apply-section").scrollIntoView({
+      behavior: window.matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth"
+    });
+  }
 }
 init();

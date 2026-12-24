@@ -77,7 +77,11 @@
             <p class="eyebrow"><span>APPLICATION &amp; ASSESSMENT</span> Pathway B Submission</p>
             <h2 style="margin:0 0 10px;font:600 32px/1.15 var(--display)">Submit your internship application</h2>
             <p class="muted-note" style="margin-bottom:20px">Selection is based strictly on portfolio quality, screening assessment, availability, and project fit. Buying a course is optional and does not guarantee selection.</p>
-            <form class="portal-form" id="internship-apply-form">
+            <div id="application-auth-gate">
+              <p class="muted-note">Sign in or create a learner account before submitting an internship application.</p>
+              <a class="btn-dark" id="internship-login-link" href="login.html?role=STUDENT&amp;redirect=internships.html%23apply-section">Sign in to apply &rarr;</a>
+            </div>
+            <form class="portal-form" id="internship-apply-form" hidden>
               <div class="portal-form-row">
                 <div class="portal-field">
                   <label for="app-track">Internship Track *</label>

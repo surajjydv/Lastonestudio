@@ -119,7 +119,7 @@ export function renderAuthStrip(container, user, { allowedRoles = [], demoEnable
   }
 }
 
-export function renderAuthForms(container, { defaultRole = "STUDENT", onAuthChange }) {
+export function renderAuthForms(container, { defaultRole = "STUDENT", googleReturnPath = "", onAuthChange }) {
   if (!container) return;
   container.innerHTML = `
     <div class="auth-panel">
@@ -296,7 +296,10 @@ export function renderAuthForms(container, { defaultRole = "STUDENT", onAuthChan
     try {
       const config = await api("/api/auth/me");
       if (!config.googleEnabled) throw new Error("Google sign-in is not configured.");
-      window.location.assign(`/api/auth/google/start?role=${role}`);
+      const redirect = googleReturnPath
+        ? `&redirect=${encodeURIComponent(googleReturnPath)}`
+        : "";
+      window.location.assign(`/api/auth/google/start?role=${role}${redirect}`);
     } catch (err) {
       showToast(err.message, true);
     }

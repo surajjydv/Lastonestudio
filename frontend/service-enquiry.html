@@ -1,0 +1,162 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="theme-color" content="#101a17" />
+    <meta name="description" content="Tell LAST ONE STUDIO about the service you selected." />
+    <title>Service Enquiry | LAST ONE STUDIO</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&family=Manrope:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
+    <link rel="stylesheet" href="css/styles.css" />
+    <link rel="stylesheet" href="css/production-pages.css" />
+    <link rel="stylesheet" href="css/service-enquiry.css" />
+  </head>
+  <body class="service-enquiry-page">
+    <a class="skip-link" href="#main">Skip to content</a>
+    <header class="site-header" id="top">
+      <a class="brand" href="index.html" aria-label="Last One Studio home">
+        <span class="brand-mark" aria-hidden="true"><i></i><i></i><i></i></span>
+        <span class="brand-name">LAST ONE<span>STUDIO</span></span>
+      </a>
+      <button class="menu-toggle" type="button" aria-expanded="false" aria-controls="primary-nav" aria-label="Open menu">
+        <span></span><span></span>
+      </button>
+      <nav class="primary-nav" id="primary-nav" aria-label="Main navigation">
+        <a href="index.html">Home</a>
+        <a href="services.html">Our Services</a>
+        <a href="packages.html">Packages</a>
+        <a href="portfolio.html">Portfolio</a>
+        <a href="academy.html">Academy</a>
+        <a href="internships.html">Internships</a>
+        <details class="nav-dropdown">
+          <summary>Portals</summary>
+          <div class="nav-dropdown-panel">
+            <a href="login.html">Sign in / Register</a>
+            <a href="client-portal.html">Client Portal</a>
+            <a href="student-portal.html">Student &amp; Intern Portal</a>
+            <a href="studio-pm.html">Studio PM Hub</a>
+          </div>
+        </details>
+        <a class="nav-cta" href="start-project.html">Start a project <span aria-hidden="true">&nearr;</span></a>
+      </nav>
+    </header>
+
+    <main id="main" class="production-page project-page">
+      <section class="project-hero service-enquiry-hero" aria-labelledby="service-enquiry-title">
+        <div class="wrap project-hero-inner">
+          <p class="eyebrow light-eyebrow"><span>YOUR SELECTED SERVICE</span> Enquiry</p>
+          <h1 id="service-enquiry-title">Tell us about<br /><em>your project.</em></h1>
+          <p id="service-enquiry-lede">This enquiry is for one selected service. Share a few details so we can prepare the right next step.</p>
+        </div>
+        <span class="production-hero-index">LAST ONE STUDIO <span>/</span> SERVICE ENQUIRY</span>
+      </section>
+
+      <section class="project-form-section service-enquiry-section section-pad">
+        <div class="wrap project-form-layout">
+          <aside class="project-form-aside">
+            <p class="eyebrow"><span>01</span> Your selection</p>
+            <h2 id="service-enquiry-summary-title">Selected<br /><em>service.</em></h2>
+            <p id="service-enquiry-summary-copy">Your service and any selected package stay attached to this enquiry.</p>
+            <div class="service-enquiry-summary" id="service-enquiry-summary"></div>
+            <a class="service-enquiry-back" href="services.html">&larr; Back to services</a>
+            <div class="backend-notice">
+              <span class="notice-mark" aria-hidden="true">&check;</span>
+              <p><strong>One service per enquiry.</strong><br />Need a combination? Use the <a href="packages.html">Custom Package Builder</a> to send a multi-service brief.</p>
+            </div>
+          </aside>
+
+          <div class="project-auth-state" id="service-enquiry-auth-state" role="status" aria-live="polite">
+            Checking your account access…
+          </div>
+
+          <form class="project-form" id="service-enquiry-form" hidden>
+            <div class="service-enquiry-selected project-field-wide">
+              <span>ENQUIRY FOR</span>
+              <strong id="service-enquiry-selected-name"></strong>
+              <small id="service-enquiry-selected-package"></small>
+            </div>
+            <div class="project-form-grid">
+              <div class="project-field">
+                <label for="service-full-name">Full name <span aria-hidden="true">*</span></label>
+                <input id="service-full-name" name="fullName" type="text" autocomplete="name" maxlength="120" required />
+              </div>
+              <div class="project-field">
+                <label for="service-email">Email <span aria-hidden="true">*</span></label>
+                <input id="service-email" name="email" type="email" autocomplete="email" required />
+              </div>
+              <div class="project-field">
+                <label for="service-phone">Phone number <span>Optional</span></label>
+                <input id="service-phone" name="phone" type="tel" autocomplete="tel" />
+              </div>
+              <div class="project-field">
+                <label for="service-company">Brand / organization <span>Optional</span></label>
+                <input id="service-company" name="company" type="text" autocomplete="organization" />
+              </div>
+              <div class="service-specific-fields" id="service-specific-fields"></div>
+              <fieldset class="political-compliance-field project-field-wide" id="service-political-compliance" hidden>
+                <legend>Political campaign compliance confirmation</legend>
+                <label class="political-compliance-check" for="service-political-confirmation">
+                  <input id="service-political-confirmation" name="politicalCompliance" type="checkbox" value="confirmed" />
+                  <span>I understand that political ads may require Meta advertiser authorization, disclaimers, Election Commission / MCMC certification where applicable, and transparent campaign expenditure records. Our campaign team will provide accurate advertiser details and approvals.</span>
+                </label>
+                <p class="field-help">We do not create fake engagement, fake news, impersonation or misleading political content, and do not guarantee votes or election outcomes.</p>
+              </fieldset>
+              <div class="project-field project-field-wide">
+                <label for="service-description">Project brief <span aria-hidden="true">*</span></label>
+                <textarea id="service-description" name="description" rows="5" maxlength="3500" placeholder="What are you trying to achieve with this service?" required></textarea>
+              </div>
+              <div class="project-field">
+                <label for="service-budget">Estimated budget <span>Optional</span></label>
+                <input id="service-budget" name="budget" type="text" inputmode="text" placeholder="Amount and currency, if known" />
+              </div>
+              <div class="project-field">
+                <label for="service-timeline">Expected timeline <span aria-hidden="true">*</span></label>
+                <select id="service-timeline" name="timeline" required>
+                  <option value="">Select a timeline</option>
+                  <option>Within 1 month</option>
+                  <option>1–3 months</option>
+                  <option>3–6 months</option>
+                  <option>More than 6 months</option>
+                  <option>Flexible / to discuss</option>
+                  <option>Not sure yet</option>
+                </select>
+              </div>
+              <div class="project-field project-field-wide">
+                <label for="service-references">Reference links <span>Optional · one link per line</span></label>
+                <textarea id="service-references" name="references" rows="3" placeholder="https://example.com/reference"></textarea>
+                <span class="field-help">Use complete http:// or https:// links.</span>
+              </div>
+            </div>
+            <div class="project-form-actions">
+              <button class="production-button" type="submit">Submit this enquiry <span aria-hidden="true">&nearr;</span></button>
+              <p>Your selection is submitted as a single service enquiry and reviewed by our studio team.</p>
+            </div>
+            <div class="submission-state" id="service-enquiry-status" role="status" aria-live="polite" tabindex="-1" hidden></div>
+          </form>
+        </div>
+      </section>
+    </main>
+
+    <footer class="site-footer">
+      <div class="wrap footer-top">
+        <a class="brand footer-brand" href="index.html" aria-label="Last One Studio, home"><span class="brand-mark" aria-hidden="true"><i></i><i></i><i></i></span><span class="brand-name">LAST ONE<span>STUDIO</span></span></a>
+        <p>Film, image &amp; sound.<br />Craft passed forward.</p>
+        <div class="footer-links">
+          <a href="services.html">Our services</a>
+          <a href="packages.html">Packages</a>
+          <a href="portfolio.html">Portfolio</a>
+          <a href="client-portal.html">Client Portal</a>
+        </div>
+        <a class="back-top" href="#top">Back to top <span aria-hidden="true">&uarr;</span></a>
+      </div>
+      <div class="wrap footer-bottom">
+        <span>&copy; <span id="year"></span> Last One Studio.</span>
+        <span>One clear brief. One service at a time.</span>
+      </div>
+    </footer>
+    <script src="js/script.js"></script>
+    <script type="module" src="js/service-enquiry.js"></script>
+  </body>
+</html>

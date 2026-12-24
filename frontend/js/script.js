@@ -78,9 +78,136 @@ const revealObserver = new IntersectionObserver((entries, observer) => {
 document.querySelectorAll(".reveal").forEach((element) => revealObserver.observe(element));
 document.querySelector("#year").textContent = new Date().getFullYear();
 
+function getCurrentPageTarget() {
+  const page = window.location.pathname.split("/").pop() || "index.html";
+  return `${page}${window.location.search}${window.location.hash}`;
+}
+
+function getLoginHref(role, target, switchAccount = false) {
+  const params = new URLSearchParams({ role, redirect: target });
+  if (switchAccount) params.set("switch", "1");
+  return `login.html?${params.toString()}`;
+}
+
+function saveFormDraft(key, form) {
+  const controls = Array.from(form.elements).filter((control) => control.name);
+  const draft = controls.map((control, index) => ({
+    index,
+    name: control.name,
+    value: control.value,
+    checked: Boolean(control.checked),
+    type: control.type
+  }));
+  try {
+    sessionStorage.setItem(key, JSON.stringify(draft));
+    return true;
+  } catch (error) {
+    console.error(`Unable to preserve ${key} before sign-in.`, error);
+    return false;
+  }
+}
+
+function restoreFormDraft(key, form) {
+  try {
+    const serialized = sessionStorage.getItem(key);
+    if (!serialized) return "missing";
+    const draft = JSON.parse(serialized);
+    if (!Array.isArray(draft)) throw new Error("Saved form data has an invalid format.");
+    const controls = Array.from(form.elements).filter((control) => control.name);
+    for (const entry of draft) {
+      const control = controls[entry.index];
+      if (!control || control.name !== entry.name) continue;
+      if (entry.type === "checkbox" || entry.type === "radio") control.checked = Boolean(entry.checked);
+      else control.value = String(entry.value ?? "");
+    }
+    sessionStorage.removeItem(key);
+    return "restored";
+  } catch (error) {
+    console.error(`Unable to restore ${key}.`, error);
+    return "failed";
+  }
+}
+
+function getSingleServiceEnquiryHref() {
+  if (!window.location.pathname.toLowerCase().endsWith("/start-project.html")) return "";
+  const currentParams = new URLSearchParams(window.location.search);
+  if (/^custom package:/i.test(currentParams.get("pkg") || "")) return "";
+
+  const serviceIdsByValue = {
+    "feature film production": "film-and-music-production",
+    "short film production": "film-and-music-production",
+    "documentary production": "film-and-music-production",
+    "music video production": "film-and-music-production",
+    "corporate film production": "film-and-music-production",
+    "web and digital content": "film-and-music-production",
+    "commercial and advertising production": "ad-production-basic",
+    "promotional video": "ad-production-basic",
+    photography: "photography-session",
+    videography: "video-shoot-half",
+    "video editing and post production": "commercial-film-editing",
+    "color grading, vfx, motion graphics or sound": "commercial-film-editing",
+    "social media management": "social-media-monthly",
+    "instagram and youtube management": "social-media-monthly",
+    "meta ads": "ads-management",
+    "google ads": "ads-management",
+    "content strategy and production": "growth-studio-combo",
+    "brand identity and graphic design": "brand-design-youtube",
+    "lead generation campaign": "brand-campaign-run",
+    "political campaign and voter outreach": "political-campaign-run",
+    "political leader digital branding": "political-leader-branding",
+    "political campaign video production": "political-campaign-video-production",
+    "political social media management": "political-social-media-management",
+    "pr and media relations": "pr-media-relations",
+    "personal branding and profile optimization": "personal-branding",
+    "public figure digital positioning": "personal-branding",
+    "brand and product growth": "product-growth-campaign",
+    "e-commerce marketing": "product-growth-campaign",
+    "campaign website and landing page development": "political-campaign-run",
+    "campaign performance and analytics reporting": "political-campaign-run",
+    "influencer and creator marketing": "influencer-creator-marketing",
+    "community management": "social-media-monthly"
+  };
+  const serviceValues = (currentParams.get("services") || "")
+    .split(",")
+    .map((service) => service.trim().toLowerCase())
+    .filter(Boolean);
+  if (serviceValues.length > 1) return "";
+
+  const serviceId = serviceIdsByValue[serviceValues[0]] || ({
+    "film-production": "film-and-music-production",
+    "commercial-advertisement": "ad-production-basic",
+    "music-video": "film-and-music-production",
+    photography: "photography-session",
+    videography: "video-shoot-half",
+    "video-editing": "commercial-film-editing",
+    "social-media-management": "social-media-monthly",
+    "digital-marketing": "ads-management",
+    "digital-pr": "pr-media-relations",
+    "campaign-run": "brand-campaign-run",
+    "political-campaign": "political-campaign-run",
+    "meta-ads-performance": "ads-management",
+    "brand-growth": "product-growth-campaign",
+    "brand-product-growth": "product-growth-campaign",
+    "content-production": "ad-production-basic",
+    "influencer-marketing": "influencer-creator-marketing",
+    "influencer-creator-marketing": "influencer-creator-marketing"
+  })[currentParams.get("type") || ""];
+  if (!serviceId) return "";
+
+  const enquiryParams = new URLSearchParams({ item: serviceId });
+  ["pkg", "estimate", "notes"].forEach((key) => {
+    const value = currentParams.get(key);
+    if (value) enquiryParams.set(key, value);
+  });
+  return `service-enquiry.html?${enquiryParams.toString()}`;
+}
+
+const singleServiceEnquiryHref = getSingleServiceEnquiryHref();
+if (singleServiceEnquiryHref) window.location.replace(singleServiceEnquiryHref);
+
 const projectForm = document.querySelector("#project-enquiry-form");
 
-if (projectForm) {
+if (projectForm && !singleServiceEnquiryHref) {
   const projectTypes = {
     "film-production": "Film Production",
     "commercial-advertisement": "Commercial Advertisement",
@@ -89,16 +216,53 @@ if (projectForm) {
     videography: "Videography",
     "video-editing": "Video Editing",
     "social-media-management": "Social Media Management",
-    "digital-marketing": "Digital Marketing",
+    "digital-marketing": "Meta Ads & Performance Marketing",
+    "digital-pr": "Digital PR & Personal Branding",
+    "campaign-run": "Brand & Lead Generation Campaign",
+    "political-campaign": "Political / Election Campaign",
+    "meta-ads-performance": "Meta Ads & Performance Marketing",
+    "brand-growth": "Brand & Product Growth",
+    "brand-product-growth": "Brand & Product Growth",
+    "content-production": "Content Production & Creative Media",
+    "influencer-marketing": "Influencer & Creator Marketing",
+    "influencer-creator-marketing": "Influencer & Creator Marketing",
     other: "Other / Custom Project"
   };
   const queryParams = new URLSearchParams(window.location.search);
   const requestedType = queryParams.get("type");
-  if (requestedType && projectTypes[requestedType]) {
-    projectForm.elements.projectType.value = projectTypes[requestedType];
+  const mappedProjectType = requestedType && Object.prototype.hasOwnProperty.call(projectTypes, requestedType)
+    ? projectTypes[requestedType]
+    : null;
+  if (mappedProjectType || Object.values(projectTypes).includes(requestedType)) {
+    projectForm.elements.projectType.value = mappedProjectType || requestedType;
   }
 
   const serviceChoices = projectForm.querySelectorAll('input[name="services"]');
+  const complianceField = projectForm.querySelector("#political-compliance-field");
+  const complianceChoice = projectForm.elements.politicalCompliance;
+  const politicalLocationField = projectForm.querySelector("#political-location-field");
+  const politicalConstituency = projectForm.elements.politicalConstituency;
+  const isPoliticalRequest = () =>
+    projectForm.elements.projectType.value === "Political / Election Campaign" ||
+    [...serviceChoices].some((service) =>
+      service.checked &&
+      [
+        "Political campaign and voter outreach",
+        "Political leader digital branding",
+        "Political campaign video production",
+        "Political social media management",
+        "Political ad authorization and certification support"
+      ].includes(service.value)
+    );
+  const updatePoliticalCompliance = () => {
+    if (!complianceField || !complianceChoice) return;
+    const required = isPoliticalRequest();
+    complianceField.hidden = !required;
+    complianceChoice.required = required;
+    politicalLocationField.hidden = !required;
+    politicalConstituency.required = required;
+    if (!required) complianceChoice.checked = false;
+  };
   const requestedServices = (queryParams.get("services") || "")
     .split(",")
     .map((s) => s.trim().toLowerCase())
@@ -124,16 +288,25 @@ if (projectForm) {
     projectForm.elements.description.value = requestedNotes;
   }
 
+  const draftStatus = restoreFormDraft("project-enquiry-draft", projectForm);
   const serviceError = document.querySelector("#services-error");
   const references = projectForm.elements.references;
   const submissionState = document.querySelector("#submission-state");
+  const accessState = document.querySelector("#project-auth-state");
 
+  updatePoliticalCompliance();
+  if (draftStatus === "failed") {
+    submissionState.hidden = false;
+    submissionState.textContent = "Your saved brief could not be restored. Please review the form before submitting.";
+  }
+  projectForm.elements.projectType.addEventListener("change", updatePoliticalCompliance);
   serviceChoices.forEach((choice) => {
     choice.addEventListener("change", () => {
       if ([...serviceChoices].some((service) => service.checked)) {
         serviceError.textContent = "";
         projectForm.querySelector(".project-services").removeAttribute("aria-invalid");
       }
+      updatePoliticalCompliance();
     });
   });
 
@@ -146,6 +319,13 @@ if (projectForm) {
       serviceChoices[0].focus();
       return;
     }
+    if (isPoliticalRequest() && !complianceChoice.checked) {
+      complianceChoice.setCustomValidity("Confirm the political campaign compliance requirements to continue.");
+      complianceChoice.reportValidity();
+      complianceChoice.focus();
+      return;
+    }
+    complianceChoice?.setCustomValidity("");
 
     const referenceLinks = references.value.split("\n").map((link) => link.trim()).filter(Boolean);
     const hasInvalidReference = referenceLinks.some((link) => {
@@ -167,7 +347,7 @@ if (projectForm) {
       projectType: projectForm.elements.projectType.value,
       services: selectedServices.map((s) => s.value),
       selectedPackage: projectForm.elements.selectedPackage ? projectForm.elements.selectedPackage.value.trim() : "",
-      description: projectForm.elements.description.value.trim(),
+      description: `${projectForm.elements.description.value.trim()}${isPoliticalRequest() ? `\n\nConstituency/district: ${politicalConstituency.value.trim()}\n\nPolitical campaign compliance: Client confirmed applicable Meta authorization/disclaimers, ECI/MCMC requirements and transparent campaign expenditure records.` : ""}`,
       budget: projectForm.elements.budget.value.trim(),
       timeline: projectForm.elements.timeline.value,
       references: referenceLinks
@@ -181,7 +361,11 @@ if (projectForm) {
         body: JSON.stringify(payload)
       });
       const data = await res.json().catch(() => ({}));
-      if (!res.ok) throw new Error(data.error || `Submission failed (${res.status})`);
+      if (!res.ok) {
+        const error = new Error(data.error || `Submission failed (${res.status})`);
+        error.status = res.status;
+        throw error;
+      }
       submissionState.style.background = "#e9f4c4";
       submissionState.style.color = "#273409";
       submissionState.style.borderLeftColor = "#788f27";
@@ -189,7 +373,29 @@ if (projectForm) {
       submissionState.hidden = false;
       submissionState.focus();
       projectForm.reset();
+      updatePoliticalCompliance();
     } catch (err) {
+      if (err.status === 401) {
+        if (saveFormDraft("project-enquiry-draft", projectForm)) {
+          window.location.assign(getLoginHref("CLIENT", getCurrentPageTarget()));
+          return;
+        }
+        submissionState.textContent = "Your sign-in expired, and this browser could not preserve the form. Copy your brief before signing in again.";
+        submissionState.hidden = false;
+        submissionState.focus();
+        return;
+      }
+      if (err.status === 403) {
+        accessState.hidden = false;
+        accessState.replaceChildren();
+        const message = document.createElement("p");
+        message.textContent = "A Client / Brand account is required to send a project enquiry.";
+        const switchLink = document.createElement("a");
+        switchLink.href = getLoginHref("CLIENT", getCurrentPageTarget(), true);
+        switchLink.textContent = "Sign in with a client account";
+        accessState.append(message, switchLink);
+        return;
+      }
       submissionState.style.background = "#f7e9e4";
       submissionState.style.color = "#6f3128";
       submissionState.style.borderLeftColor = "var(--coral)";
@@ -204,6 +410,38 @@ if (projectForm) {
     }
   });
 
+  async function checkProjectAccount() {
+    accessState.hidden = false;
+    try {
+      const response = await fetch("/api/auth/me", { credentials: "same-origin" });
+      const data = await response.json();
+      if (!response.ok) throw new Error(data.error || `Account check failed (${response.status})`);
+      if (!data.user) {
+        window.location.replace(getLoginHref("CLIENT", getCurrentPageTarget()));
+        return;
+      }
+      if (data.user.role !== "CLIENT") {
+        accessState.replaceChildren();
+        const message = document.createElement("p");
+        message.textContent = "A Client / Brand account is required to send a project enquiry.";
+        const switchLink = document.createElement("a");
+        switchLink.href = getLoginHref("CLIENT", getCurrentPageTarget(), true);
+        switchLink.textContent = "Sign in with a client account";
+        accessState.append(message, switchLink);
+        return;
+      }
+      if (!projectForm.elements.fullName.value.trim()) projectForm.elements.fullName.value = data.user.name;
+      projectForm.elements.email.value = data.user.email;
+      projectForm.elements.email.readOnly = true;
+      accessState.hidden = true;
+      projectForm.hidden = false;
+    } catch (error) {
+      accessState.textContent = `Unable to verify your account: ${error.message}. Please reload this page to try again.`;
+      console.error("Project enquiry account check failed.", error);
+    }
+  }
+
+  checkProjectAccount();
   references.addEventListener("input", () => references.setCustomValidity(""));
 }
 
