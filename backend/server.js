@@ -3,11 +3,11 @@ import http from "node:http";
 import path from "node:path";
 import { constants as zlibConstants, createBrotliCompress, createGzip } from "node:zlib";
 import { fileURLToPath } from "node:url";
-import { cleanupExpiredSessions } from "./src/auth.js";
-import { handleAdminPageRequest } from "./src/admin-page.js";
-import { initDatabase } from "./src/db.js";
-import { sendAuthEmail } from "./src/mailer.js";
-import { handleApiRequest } from "./src/routes.js";
+import { cleanupExpiredSessions } from "./src/middleware/auth.js";
+import { handleAdminPageRequest } from "./src/controllers/admin-page.js";
+import { initDatabase } from "./src/config/db.js";
+import { sendAuthEmail } from "./src/services/mailer.js";
+import { handleApiRequest } from "./src/routes/routes.js";
 
 const APP_ROOT_DIR = path.dirname(path.dirname(fileURLToPath(import.meta.url)));
 const FRONTEND_DIR = path.join(APP_ROOT_DIR, "frontend");
@@ -47,7 +47,7 @@ const BLOCKED_PREFIXES = [
 ];
 
 const SECURITY_HEADERS = {
-  "Content-Security-Policy": "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com; img-src 'self' data: https://images.unsplash.com; media-src 'self' https://commondatastorage.googleapis.com; connect-src 'self'; object-src 'none'; base-uri 'none'; frame-ancestors 'none'; form-action 'self'",
+  "Content-Security-Policy": "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com; img-src 'self' data: https://images.unsplash.com; media-src 'self' https://commondatastorage.googleapis.com; connect-src 'self' https://formsubmit.co; object-src 'none'; base-uri 'none'; frame-ancestors 'none'; form-action 'self'",
   "X-Content-Type-Options": "nosniff",
   "X-Frame-Options": "DENY",
   "Referrer-Policy": "strict-origin-when-cross-origin"

@@ -4,9 +4,9 @@ import fs from "node:fs";
 import path from "node:path";
 import test from "node:test";
 import { createAppServer } from "../backend/server.js";
-import { getResendConfig, isResendConfigured, sendAuthEmail } from "../backend/src/mailer.js";
-import { getSupabaseSslConfig } from "../backend/src/postgres.js";
-import { generateSupportChatReply } from "../backend/src/support-chat.js";
+import { getResendConfig, isResendConfigured, sendAuthEmail } from "../backend/src/services/mailer.js";
+import { getSupabaseSslConfig } from "../backend/src/config/postgres.js";
+import { generateSupportChatReply } from "../backend/src/services/support-chat.js";
 import {
   calculatePackageBuilderEstimate,
   buildServiceEnquiryUrl,

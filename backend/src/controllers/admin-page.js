@@ -1,5 +1,5 @@
-import { getAuthUser } from "./auth.js";
-import { hasPermission } from "./permissions.js";
+import { getAuthUser } from "../middleware/auth.js";
+import { hasPermission } from "../middleware/permissions.js";
 
 const SECURITY_HEADERS = {
   "Cache-Control": "no-store",

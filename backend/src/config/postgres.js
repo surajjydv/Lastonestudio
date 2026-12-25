@@ -93,7 +93,7 @@ export async function createPostgresDatabase(connectionString) {
   });
   const database = new PostgresDatabase(pool);
   try {
-    await database.exec(fs.readFileSync(new URL("../../supabase/schema.sql", import.meta.url), "utf8"));
+    await database.exec(fs.readFileSync(new URL("../../../supabase/schema.sql", import.meta.url), "utf8"));
   } catch (error) {
     await database.close();
     throw error;

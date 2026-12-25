@@ -1,4 +1,4 @@
-import { api, esc } from "./portal-common.js";
+import { api, esc, sendFormSubmitNotification } from "./portal-common.js";
 import {
   AGENCY_SERVICE_PILLARS,
   SERVICE_ITEMS,
@@ -350,6 +350,7 @@ function submitEnquiry(event, projectType) {
         error.status = response.status;
         throw error;
       }
+      sendFormSubmitNotification(payload, data.enquiry.refCode);
       sessionStorage.removeItem(draftKey);
       showStatus(`Reference ${data.enquiry.refCode}. Our studio team will review your brief and share a quotation in the Client Portal.`);
       form.querySelectorAll("input, select, textarea, button").forEach((control) => {

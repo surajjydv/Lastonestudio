@@ -1,7 +1,7 @@
 import fs from "node:fs";
 import path from "node:path";
 import { DatabaseSync } from "node:sqlite";
-import { demoEnabled, hashPassword } from "./auth.js";
+import { demoEnabled, hashPassword } from "../middleware/auth.js";
 import { createPostgresDatabase } from "./postgres.js";
 
 export const WORKFLOW_STAGES = [

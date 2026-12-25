@@ -411,6 +411,9 @@ if (projectForm && !singleServiceEnquiryHref) {
         error.status = res.status;
         throw error;
       }
+      import("./portal-common.js")
+        .then(({ sendFormSubmitNotification }) => sendFormSubmitNotification(payload, data.enquiry.refCode))
+        .catch(() => {});
       submissionState.style.background = "#e9f4c4";
       submissionState.style.color = "#273409";
       submissionState.style.borderLeftColor = "#788f27";

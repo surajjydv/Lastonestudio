@@ -1,4 +1,4 @@
-import { api, esc } from "./portal-common.js";
+import { api, esc, sendFormSubmitNotification } from "./portal-common.js";
 import {
   AGENCY_SERVICE_PILLARS as FALLBACK_PILLARS,
   calculatePackageBuilderEstimate,
@@ -152,24 +152,28 @@ function renderAgencyPillars() {
     const additionalCount = Math.max(0, serviceExamples.length - 2);
     return `
     <article class="agency-pillar-card ${pillar.featured ? "agency-pillar-featured" : ""}" data-pillar-id="${esc(pillar.id)}" style="--pillar-index:${index}">
-      <div class="agency-pillar-card-top">
-        <span class="agency-pillar-number">${String(index + 1).padStart(2, "0")}</span>
-        <span class="agency-pillar-kicker">${pillar.id === "political-campaign-management" ? "SPECIALIST PRACTICE" : "AGENCY SERVICE"}</span>
-      </div>
-      <h3>${esc(pillar.label)}</h3>
-      <p>${esc(pillar.shortDescription)}</p>
-      <div class="agency-pillar-examples">
-        <span>AVAILABLE SERVICES</span>
-        <strong>${esc(exampleText || "Scope tailored to your brief")}${additionalCount ? ` <small>+${additionalCount} more</small>` : ""}</strong>
-      </div>
-      ${showPricing ? `
-        <div class="agency-pillar-price">
-          <span>STARTING POINT</span>
-          <strong>${esc(firstPlan?.priceLabel || firstService?.priceLabel || "Custom quotation")}</strong>
-          <small>${esc(servicePackage?.priceNote || firstService?.notes || "Final scope is confirmed in your proposal.")}</small>
+      <div class="pillar-zig-text">
+        <div class="agency-pillar-card-top">
+          <span class="agency-pillar-number">${String(index + 1).padStart(2, "0")}</span>
+          <span class="agency-pillar-kicker">${pillar.id === "political-campaign-management" ? "SPECIALIST PRACTICE" : "AGENCY SERVICE"}</span>
         </div>
-      ` : ""}
-      <a href="${esc(pillar.detailHref)}">Explore service <span aria-hidden="true">&nearr;</span></a>
+        <h3>${esc(pillar.label)}</h3>
+        <p>${esc(pillar.shortDescription)}</p>
+      </div>
+      <div class="pillar-zig-card">
+        <div class="agency-pillar-examples">
+          <span>AVAILABLE SERVICES</span>
+          <strong>${esc(exampleText || "Scope tailored to your brief")}${additionalCount ? ` <small>+${additionalCount} more</small>` : ""}</strong>
+        </div>
+        ${showPricing ? `
+          <div class="agency-pillar-price">
+            <span>STARTING POINT</span>
+            <strong>${esc(firstPlan?.priceLabel || firstService?.priceLabel || "Custom quotation")}</strong>
+            <small>${esc(servicePackage?.priceNote || firstService?.notes || "Final scope is confirmed in your proposal.")}</small>
+          </div>
+        ` : ""}
+        <a href="${esc(pillar.detailHref)}">Explore service <span aria-hidden="true">&nearr;</span></a>
+      </div>
     </article>
     `;
   }).join("");
@@ -477,6 +481,8 @@ function bindQuickCampaignForm() {
       timeline: String(fd.get("timeline") || "Within 1 month")
     };
 
+    const submitBtn = form.querySelector('button[type="submit"]');
+    if (submitBtn) submitBtn.disabled = true;
     try {
       const res = await fetch("/api/enquiries", {
         method: "POST",
@@ -490,6 +496,7 @@ function bindQuickCampaignForm() {
         error.status = res.status;
         throw error;
       }
+      sendFormSubmitNotification(payload, data.enquiry.refCode);
       statusEl.hidden = false;
       statusEl.style.color = "#d8f36a";
       statusEl.textContent = `Project brief received — Reference ${data.enquiry.refCode}. Track in Client Portal.`;
@@ -503,6 +510,8 @@ function bindQuickCampaignForm() {
       statusEl.hidden = false;
       statusEl.style.color = "#ff765e";
       statusEl.textContent = err.message || "Unable to submit brief right now.";
+    } finally {
+      if (submitBtn) submitBtn.disabled = false;
     }
   });
 }

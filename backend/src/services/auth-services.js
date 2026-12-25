@@ -1,5 +1,5 @@
 import crypto from "node:crypto";
-import { withTransaction } from "./db.js";
+import { withTransaction } from "../config/db.js";
 
 const OTP_LIFETIME_MS = 10 * 60 * 1000;
 const OTP_WINDOW_MS = 15 * 60 * 1000;

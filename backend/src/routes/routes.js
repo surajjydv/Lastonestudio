@@ -11,20 +11,20 @@ import {
   parseCookies,
   sessionCookieHeader,
   verifyPassword
-} from "./auth.js";
-import { PROJECT_CATEGORIES, WORKFLOW_STAGES, recordAuditEvent, withTransaction } from "./db.js";
-import { buildCourseCurriculum, buildInternshipCurriculum, gradeQuiz, sanitizeQuizForClient } from "./curriculum-data.js";
-import { ROLES, canAssignRole, hasPermission } from "./permissions.js";
+} from "../middleware/auth.js";
+import { PROJECT_CATEGORIES, WORKFLOW_STAGES, recordAuditEvent, withTransaction } from "../config/db.js";
+import { buildCourseCurriculum, buildInternshipCurriculum, gradeQuiz, sanitizeQuizForClient } from "../data/curriculum-data.js";
+import { ROLES, canAssignRole, hasPermission } from "../middleware/permissions.js";
 import {
   AGENCY_SERVICE_PILLARS,
   PACKAGE_BUILDER_ITEMS,
   SERVICE_PACKAGES,
   SERVICE_CATEGORIES,
   SERVICE_ITEMS
-} from "../../frontend/js/service-catalog.js";
-import { sendEmailOtp, verifyEmailOtp } from "./auth-services.js";
-import { isResendConfigured } from "./mailer.js";
-import { generateSupportChatReply } from "./support-chat.js";
+} from "../../../frontend/js/service-catalog.js";
+import { sendEmailOtp, verifyEmailOtp } from "../services/auth-services.js";
+import { isResendConfigured } from "../services/mailer.js";
+import { generateSupportChatReply } from "../services/support-chat.js";
 
 const rateBuckets = new Map();
 const RATE_WINDOW_MS = 60_000;

@@ -1,7 +1,7 @@
 import fs from "node:fs";
 import path from "node:path";
 import { DatabaseSync } from "node:sqlite";
-import { createPostgresDatabase } from "../backend/src/postgres.js";
+import { createPostgresDatabase } from "../backend/src/config/postgres.js";
 
 const TABLES = [
   "users",

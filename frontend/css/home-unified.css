@@ -25,8 +25,8 @@ body.home-marketplace .academy-secondary,
 body.home-marketplace .site-footer {
   background: #faf9f6 !important;
   color: #0f172a;
-  border-top: 1px solid #eae6dc;
-  border-bottom: 0;
+  border-top: 0 !important;
+  border-bottom: 0 !important;
 }
 
 body.home-marketplace .pr-hero {
@@ -56,7 +56,7 @@ body.home-marketplace .capability-pills span {
 /* Tighter, cleaner vertical rhythm (no dead gaps between sections) */
 body.home-marketplace .pr-hero {
   min-height: auto !important;
-  padding-block: clamp(104px, 10vw, 134px) clamp(38px, 4.5vw, 56px) !important;
+  padding-block: clamp(82px, 8vw, 104px) clamp(38px, 4.5vw, 56px) !important;
 }
 body.home-marketplace .pr-hero > .wrap.pr-hero-grid {
   padding-block: 0 !important;
@@ -106,7 +106,6 @@ body.home-marketplace .pr-desk-card.pr-desk-card-featured,
 body.home-marketplace .pr-measure-strip,
 body.home-marketplace .agency-benefit-grid article,
 body.home-marketplace .journey-step,
-body.home-marketplace .faq-item,
 body.home-marketplace .contact-start {
   background: rgb(255 255 255 / 58%) !important;
   backdrop-filter: blur(18px) saturate(145%) !important;
@@ -179,6 +178,26 @@ body.home-marketplace .campaign-compliance-note {
 }
 
 /* 6. Unified button radius & colors */
+body.home-marketplace .btn-dark,
+body.home-marketplace .btn-outline-dark {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  min-height: 44px;
+  padding: 0 22px;
+  border: 1px solid transparent;
+  font-size: 12px;
+  font-weight: 700;
+  letter-spacing: 0.03em;
+  line-height: 1;
+  white-space: nowrap;
+  cursor: pointer;
+  transition: background-color 0.16s ease, border-color 0.16s ease, color 0.16s ease;
+}
+body.home-marketplace .academy-secondary-links {
+  gap: 12px;
+}
 body.home-marketplace .cta-primary,
 body.home-marketplace .cta-secondary,
 body.home-marketplace .submit-button,
@@ -266,6 +285,115 @@ body.home-marketplace .pr-hero-media,
 body.home-marketplace .pr-hero-shade {
   display: none !important;
 }
+/* Mobile zig-zag layout for What We Do service pillars (lightweight, no heavy blur/effects) */
+@media (max-width: 680px) {
+  body.home-marketplace .agency-pillar-grid {
+    gap: 18px !important;
+  }
+  body.home-marketplace:not(.service-detail-page) .agency-pillar-card {
+    display: grid !important;
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1.05fr);
+    gap: 12px;
+    align-items: center;
+    min-height: auto !important;
+    padding: 0 !important;
+    background: transparent !important;
+    backdrop-filter: none !important;
+    -webkit-backdrop-filter: none !important;
+    border: 0 !important;
+    border-radius: 0 !important;
+    box-shadow: none !important;
+    transform: none !important;
+  }
+  body.home-marketplace .agency-pillar-card.agency-pillar-featured {
+    border-top: 0 !important;
+  }
+  body.home-marketplace .agency-pillar-card .pillar-zig-text,
+  body.home-marketplace .agency-pillar-card .pillar-zig-card {
+    display: flex !important;
+    flex-direction: column;
+    min-width: 0;
+  }
+  body.home-marketplace .agency-pillar-card .pillar-zig-text {
+    order: 1;
+    align-items: flex-start;
+    text-align: left;
+    gap: 6px;
+  }
+  body.home-marketplace .agency-pillar-card .pillar-zig-card {
+    order: 2;
+    background: #ffffff;
+    border: 1px solid #e6e2d8;
+    border-radius: 12px;
+    padding: 12px;
+    gap: 10px;
+    box-shadow: 0 2px 8px rgb(15 23 42 / 4%);
+    text-align: left;
+  }
+  body.home-marketplace .agency-pillar-card.agency-pillar-featured .pillar-zig-card {
+    border-color: #d9c293;
+  }
+  body.home-marketplace .agency-pillar-card:nth-child(even) .pillar-zig-text {
+    order: 2;
+  }
+  body.home-marketplace .agency-pillar-card:nth-child(even) .pillar-zig-card {
+    order: 1;
+  }
+  body.home-marketplace .agency-pillar-card-top {
+    justify-content: flex-start !important;
+    gap: 6px;
+    margin-bottom: 0;
+  }
+  body.home-marketplace .agency-pillar-card h3 {
+    margin: 0;
+    font-size: 14.5px;
+    line-height: 1.25;
+  }
+  body.home-marketplace .agency-pillar-card p {
+    margin: 0;
+    font-size: 12px;
+    line-height: 1.48;
+  }
+  body.home-marketplace .agency-pillar-card .agency-pillar-examples {
+    margin: 0;
+    padding: 0;
+    border: 0;
+  }
+  body.home-marketplace .agency-pillar-card .agency-pillar-examples span {
+    font-size: 9px;
+    letter-spacing: 0.08em;
+  }
+  body.home-marketplace .agency-pillar-card .agency-pillar-examples strong {
+    font-size: 11px;
+    line-height: 1.4;
+  }
+  body.home-marketplace .agency-pillar-card .pillar-zig-card > a {
+    display: inline-flex;
+    align-items: center;
+    justify-content: space-between;
+    min-height: 36px;
+    padding-top: 8px;
+    margin-top: 0;
+    border-top: 1px solid #f0ece2;
+    font-size: 10.5px;
+    width: 100%;
+  }
+}
+
+/* Zero-lag FAQ cards: skip live backdrop-filter blur over the animated canvas */
+body.home-marketplace .faq-item {
+  background: rgb(255 255 255 / 94%) !important;
+  backdrop-filter: none !important;
+  -webkit-backdrop-filter: none !important;
+  border: 1px solid #e6e2d8 !important;
+  border-radius: 12px !important;
+  box-shadow: 0 4px 14px rgb(15 23 42 / 4%) !important;
+  contain: layout style;
+}
+body.home-marketplace .faq-item[open] {
+  border-color: #d4af6a !important;
+}
+
 body.home-marketplace .site-footer {
   background: rgb(250 249 246 / 88%) !important;
   backdrop-filter: blur(8px);

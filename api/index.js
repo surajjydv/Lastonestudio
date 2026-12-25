@@ -1,8 +1,8 @@
-import { cleanupExpiredSessions } from "../backend/src/auth.js";
-import { handleAdminPageRequest } from "../backend/src/admin-page.js";
-import { initDatabase } from "../backend/src/db.js";
-import { sendAuthEmail } from "../backend/src/mailer.js";
-import { handleApiRequest } from "../backend/src/routes.js";
+import { cleanupExpiredSessions } from "../backend/src/middleware/auth.js";
+import { handleAdminPageRequest } from "../backend/src/controllers/admin-page.js";
+import { initDatabase } from "../backend/src/config/db.js";
+import { sendAuthEmail } from "../backend/src/services/mailer.js";
+import { handleApiRequest } from "../backend/src/routes/routes.js";
 
 let cachedDbPromise = null;
 
