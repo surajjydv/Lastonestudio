@@ -48,6 +48,27 @@
   line-height: 1.6;
 }
 
+.auth-corner-brand {
+  position: fixed;
+  top: 24px;
+  left: 28px;
+  z-index: 10;
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  color: #0f172a;
+}
+
+.auth-corner-brand img {
+  width: 28px;
+  height: auto;
+  display: block;
+}
+
+.auth-corner-brand:hover {
+  opacity: 0.8;
+}
+
 .auth-mid-logo {
   display: none;
 }
@@ -358,6 +379,10 @@
 }
 
 @media (max-width: 680px) {
+  .auth-corner-brand {
+    display: none;
+  }
+
   .auth-only-main {
     min-height: 100dvh;
     display: flex;
