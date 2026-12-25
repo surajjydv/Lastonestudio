@@ -164,7 +164,7 @@ grid.addEventListener("click", event => {
     select.focus({ preventScroll: true });
   } else {
     const track = tracks.find(item => String(item.id) === button.dataset.openTrack);
-    if (track) openCurriculumModal({ type: "INTERNSHIP", item: track });
+    if (track) openCurriculumModal({ type: "INTERNSHIP", item: track, onQuizComplete: () => loadCertificates() });
   }
 });
 search.addEventListener("input", renderTracks);
@@ -217,12 +217,295 @@ form.addEventListener("submit", async event => {
   }
 });
 
+let certificates = [];
+const certAuthNote = document.querySelector("#cert-auth-note");
+const certWorkspace = document.querySelector("#cert-workspace");
+const certSelect = document.querySelector("#cert-track-select");
+const certNameInput = document.querySelector("#cert-recipient-name");
+const certDownloadBtn = document.querySelector("#cert-download-btn");
+const certPrintBtn = document.querySelector("#cert-print-btn");
+const certRefreshBtn = document.querySelector("#cert-refresh-btn");
+const certStatusMsg = document.querySelector("#cert-status-msg");
+const certPreviewWrap = document.querySelector("#cert-preview-wrap");
+const certCanvas = document.querySelector("#cert-canvas");
+
+function drawCertificate(cert, targetCanvas = certCanvas, isSample = false) {
+  if (!targetCanvas || !cert) return;
+  const ctx = targetCanvas.getContext("2d");
+  const W = targetCanvas.width;
+  const H = targetCanvas.height;
+
+  // Background Warm Ivory with subtle radial glow
+  ctx.fillStyle = "#faf9f6";
+  ctx.fillRect(0, 0, W, H);
+  const glow = ctx.createRadialGradient(W / 2, H / 2, 120, W / 2, H / 2, 850);
+  glow.addColorStop(0, "rgba(244, 235, 217, 0.55)");
+  glow.addColorStop(1, "rgba(250, 249, 246, 0)");
+  ctx.fillStyle = glow;
+  ctx.fillRect(0, 0, W, H);
+
+  // Outer Midnight Navy Border & Inner Champagne Gold Border
+  ctx.strokeStyle = "#0f172a";
+  ctx.lineWidth = 18;
+  ctx.strokeRect(36, 36, W - 72, H - 72);
+  ctx.strokeStyle = "#b8863b";
+  ctx.lineWidth = 4;
+  ctx.strokeRect(64, 64, W - 128, H - 128);
+  ctx.strokeStyle = "#d9c293";
+  ctx.lineWidth = 1.5;
+  ctx.strokeRect(76, 76, W - 152, H - 152);
+
+  // Gold Corner Accents
+  const corners = [
+    [64, 64, 1, 1],
+    [W - 64, 64, -1, 1],
+    [64, H - 64, 1, -1],
+    [W - 64, H - 64, -1, -1]
+  ];
+  ctx.fillStyle = "#b8863b";
+  for (const [cx, cy, dx, dy] of corners) {
+    ctx.fillRect(cx, cy, dx * 48, dy * 8);
+    ctx.fillRect(cx, cy, dx * 8, dy * 48);
+  }
+
+  // LAST ONE STUDIO slanted bars logo mark centered at top
+  ctx.save();
+  ctx.translate(W / 2 - 22, 152);
+  ctx.transform(1, 0, -0.42, 1, 0, 0);
+  ctx.fillStyle = "#b8863b";
+  ctx.fillRect(0, 22, 11, 24);
+  ctx.fillStyle = "#0f172a";
+  ctx.fillRect(18, 4, 11, 42);
+  ctx.fillStyle = "#b8863b";
+  ctx.fillRect(36, 12, 11, 34);
+  ctx.restore();
+
+  // Brand name
+  ctx.textAlign = "center";
+  ctx.fillStyle = "#0f172a";
+  ctx.font = "800 32px Manrope, DM Sans, Arial, sans-serif";
+  ctx.fillText("LAST ONE STUDIO", W / 2, 236);
+  ctx.fillStyle = "#9f712d";
+  ctx.font = "700 15px DM Sans, Arial, sans-serif";
+  ctx.fillText("PR · CAMPAIGNS · FILM & MEDIA · ACADEMY", W / 2, 266);
+
+  // Divider line
+  ctx.strokeStyle = "#d9c293";
+  ctx.lineWidth = 2;
+  ctx.beginPath();
+  ctx.moveTo(W / 2 - 210, 298);
+  ctx.lineTo(W / 2 + 210, 298);
+  ctx.stroke();
+
+  // Certificate Title
+  ctx.fillStyle = "#0f172a";
+  ctx.font = "800 58px Manrope, Georgia, serif";
+  ctx.fillText("CERTIFICATE OF COMPLETION", W / 2, 378);
+  ctx.fillStyle = "#9f712d";
+  ctx.font = "700 20px DM Sans, Arial, sans-serif";
+  ctx.fillText("INTERNSHIP PRACTICAL TRACK", W / 2, 418);
+
+  // Presented to
+  ctx.fillStyle = "#475569";
+  ctx.font = "500 22px DM Sans, Arial, sans-serif";
+  ctx.fillText("This certifies that", W / 2, 488);
+
+  // Recipient Name
+  const recipient = (certNameInput?.value || cert.recipientName || "Intern").trim().slice(0, 60);
+  ctx.fillStyle = "#0f172a";
+  ctx.font = "700 66px Georgia, Manrope, serif";
+  ctx.fillText(recipient, W / 2, 566);
+
+  // Underline beneath recipient name
+  ctx.strokeStyle = "#b8863b";
+  ctx.lineWidth = 2.5;
+  ctx.beginPath();
+  ctx.moveTo(W / 2 - 340, 592);
+  ctx.lineTo(W / 2 + 340, 592);
+  ctx.stroke();
+
+  // Track Statement
+  ctx.fillStyle = "#334155";
+  ctx.font = "500 24px DM Sans, Arial, sans-serif";
+  ctx.fillText("has successfully fulfilled the requirements for the", W / 2, 650);
+
+  ctx.fillStyle = "#0f172a";
+  ctx.font = "800 38px Manrope, DM Sans, Arial, sans-serif";
+  ctx.fillText(`${cert.trackTitle} Internship Track`, W / 2, 706);
+
+  const metaParts = [`Division: ${cert.division}`, `Status: ${cert.basis}`];
+  if (cert.score != null && Number.isFinite(cert.score)) metaParts.push(`Assessment Score: ${cert.score}%`);
+  ctx.fillStyle = "#9f712d";
+  ctx.font = "700 21px DM Sans, Arial, sans-serif";
+  ctx.fillText(metaParts.join("   •   "), W / 2, 754);
+
+  // Date & Certificate ID
+  const issuedDate = new Date(cert.issuedAt || Date.now()).toLocaleDateString("en-IN", {
+    day: "2-digit",
+    month: "long",
+    year: "numeric"
+  });
+
+  // Left signature block
+  ctx.strokeStyle = "#0f172a";
+  ctx.lineWidth = 1.5;
+  ctx.beginPath();
+  ctx.moveTo(210, 910);
+  ctx.lineTo(540, 910);
+  ctx.stroke();
+  ctx.fillStyle = "#0f172a";
+  ctx.font = "700 20px Manrope, DM Sans, Arial, sans-serif";
+  ctx.fillText("Studio Director", 375, 942);
+  ctx.fillStyle = "#64748b";
+  ctx.font = "500 16px DM Sans, Arial, sans-serif";
+  ctx.fillText("LAST ONE STUDIO", 375, 968);
+
+  // Center Gold Seal
+  ctx.save();
+  ctx.translate(W / 2, 910);
+  ctx.beginPath();
+  ctx.arc(0, 0, 68, 0, Math.PI * 2);
+  ctx.fillStyle = "#0f172a";
+  ctx.fill();
+  ctx.beginPath();
+  ctx.arc(0, 0, 56, 0, Math.PI * 2);
+  ctx.strokeStyle = "#d4af6a";
+  ctx.lineWidth = 3;
+  ctx.stroke();
+  ctx.fillStyle = "#e8cfa0";
+  ctx.font = "800 13px Manrope, Arial, sans-serif";
+  ctx.fillText("VERIFIED", 0, -10);
+  ctx.fillStyle = "#ffffff";
+  ctx.font = "800 16px Manrope, Arial, sans-serif";
+  ctx.fillText("LOS", 0, 12);
+  ctx.fillStyle = "#d4af6a";
+  ctx.font = "700 11px DM Sans, Arial, sans-serif";
+  ctx.fillText(String(new Date(cert.issuedAt || Date.now()).getUTCFullYear()), 0, 32);
+  ctx.restore();
+
+  // Right signature block
+  ctx.strokeStyle = "#0f172a";
+  ctx.lineWidth = 1.5;
+  ctx.beginPath();
+  ctx.moveTo(W - 540, 910);
+  ctx.lineTo(W - 210, 910);
+  ctx.stroke();
+  ctx.fillStyle = "#0f172a";
+  ctx.font = "700 20px Manrope, DM Sans, Arial, sans-serif";
+  ctx.fillText("Lead Mentor & QA", W - 375, 942);
+  ctx.fillStyle = "#64748b";
+  ctx.font = "500 16px DM Sans, Arial, sans-serif";
+  ctx.fillText("Issued: " + issuedDate, W - 375, 968);
+
+  // Footer Verification ID
+  ctx.fillStyle = "#64748b";
+  ctx.font = "600 16px ui-monospace, SFMono-Regular, Menlo, Consolas, monospace";
+  ctx.fillText(`Certificate ID: ${cert.certificateId}   |   Verify with Last One Studio Administration`, W / 2, 1028);
+
+  // Diagonal SAMPLE watermark when previewing without login / before earning
+  if (isSample) {
+    ctx.save();
+    ctx.translate(W / 2, H / 2);
+    ctx.rotate(-0.32);
+    ctx.textAlign = "center";
+    ctx.fillStyle = "rgba(184, 134, 59, 0.16)";
+    ctx.font = "800 128px Manrope, Arial, sans-serif";
+    ctx.fillText("SAMPLE PREVIEW", 0, 40);
+    ctx.restore();
+  }
+}
+
+function renderSampleCertificate() {
+  const sampleCanvas = document.querySelector("#cert-sample-canvas");
+  if (!sampleCanvas) return;
+  drawCertificate({
+    certificateId: "LOS-INT-SAMPLE-0001",
+    recipientName: "Aarav Sharma",
+    trackTitle: "Film Production",
+    division: "Film Division",
+    basis: "Sample Preview",
+    score: 92,
+    issuedAt: new Date().toISOString()
+  }, sampleCanvas, true);
+}
+
+function renderSelectedCertificate() {
+  const cert = certificates.find((c) => String(c.trackId) === certSelect?.value);
+  const ready = Boolean(cert);
+  if (certDownloadBtn) certDownloadBtn.disabled = !ready;
+  if (certPrintBtn) certPrintBtn.disabled = !ready;
+  if (certPreviewWrap) certPreviewWrap.hidden = !ready;
+  if (!ready) return;
+  drawCertificate(cert);
+  if (certStatusMsg) {
+    certStatusMsg.textContent = `Certificate ready — ID ${cert.certificateId} (${cert.basis}${cert.score != null ? `, ${cert.score}%` : ""}).`;
+  }
+}
+
+async function loadCertificates() {
+  if (!certWorkspace || !certAuthNote) return;
+  if (!currentUser) {
+    certAuthNote.hidden = false;
+    certWorkspace.hidden = true;
+    renderSampleCertificate();
+    return;
+  }
+  certAuthNote.hidden = true;
+  certWorkspace.hidden = false;
+  if (!certNameInput.value) certNameInput.value = currentUser.name || "";
+  try {
+    const data = await api("/api/internships/certificates");
+    certificates = data.certificates || [];
+    if (!certificates.length) {
+      certSelect.innerHTML = '<option value="">No earned certificates yet</option>';
+      certDownloadBtn.disabled = true;
+      certPrintBtn.disabled = true;
+      certPreviewWrap.hidden = true;
+      certStatusMsg.textContent = "Complete any track's Chapters & Quiz with 67%+ (or get selected for an internship) to unlock your certificate here.";
+      return;
+    }
+    certSelect.innerHTML = certificates
+      .map((c) => `<option value="${c.trackId}">${esc(c.trackTitle)} — ${esc(c.certificateId)}</option>`)
+      .join("");
+    renderSelectedCertificate();
+  } catch (err) {
+    certStatusMsg.textContent = err.message;
+  }
+}
+
+certSelect?.addEventListener("change", renderSelectedCertificate);
+certNameInput?.addEventListener("input", renderSelectedCertificate);
+certRefreshBtn?.addEventListener("click", loadCertificates);
+certDownloadBtn?.addEventListener("click", () => {
+  const cert = certificates.find((c) => String(c.trackId) === certSelect.value);
+  if (!cert) return;
+  drawCertificate(cert);
+  const link = document.createElement("a");
+  const slug = String(cert.trackTitle || "internship").toLowerCase().replace(/[^a-z0-9]+/g, "-");
+  link.download = `last-one-studio-certificate-${slug}.png`;
+  link.href = certCanvas.toDataURL("image/png");
+  link.click();
+});
+certPrintBtn?.addEventListener("click", () => {
+  const cert = certificates.find((c) => String(c.trackId) === certSelect.value);
+  if (!cert) return;
+  drawCertificate(cert);
+  const dataUrl = certCanvas.toDataURL("image/png");
+  const win = window.open("", "_blank", "noopener,noreferrer");
+  if (!win) {
+    certStatusMsg.textContent = "Popup blocked — use Download PNG (HD) instead.";
+    return;
+  }
+  win.document.write(`<!doctype html><title>${esc(cert.trackTitle)} Certificate</title><style>body{margin:0;display:grid;place-items:center;min-height:100vh;background:#fff}img{max-width:100%;height:auto}@media print{@page{size:landscape;margin:8mm}}</style><img src="${dataUrl}" onload="window.print()" />`);
+  win.document.close();
+});
+
 async function init() {
   const context = await getAuthContext();
   currentUser = context.user;
   demoEnabled = context.demoEnabled;
   renderIdentity();
-  await Promise.all([loadTracks(), loadApplications()]);
+  await Promise.all([loadTracks(), loadApplications(), loadCertificates()]);
   const requestedTrackId = new URLSearchParams(window.location.search).get("trackId");
   if (currentUser && requestedTrackId && tracks.some((track) => String(track.id) === requestedTrackId)) {
     select.value = requestedTrackId;

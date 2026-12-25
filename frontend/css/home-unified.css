@@ -1,0 +1,272 @@
+/* =====================================================================
+   LAST ONE STUDIO — UNIFIED HOMEPAGE DESIGN SYSTEM
+   One seamless canvas · One card style · One calm rhythm from top to footer
+   Palette: Warm Ivory #FAF9F6 · Crisp White #FFFFFF · Navy #0F172A · Gold #9F712D
+   ===================================================================== */
+
+body.home-marketplace {
+  background: #faf9f6;
+  color: #0f172a;
+}
+
+/* 1. Single seamless background across every homepage section */
+body.home-marketplace .pr-hero,
+body.home-marketplace .campaign-runway,
+body.home-marketplace .capability-strip,
+body.home-marketplace .agency-pillars-section,
+body.home-marketplace .pr-sectors-section,
+body.home-marketplace .pr-desk-section,
+body.home-marketplace .agency-why-section,
+body.home-marketplace .process,
+body.home-marketplace .agency-portfolio-preview,
+body.home-marketplace .home-faq,
+body.home-marketplace .contact,
+body.home-marketplace .academy-secondary,
+body.home-marketplace .site-footer {
+  background: #faf9f6 !important;
+  color: #0f172a;
+  border-top: 1px solid #eae6dc;
+  border-bottom: 0;
+}
+
+body.home-marketplace .pr-hero {
+  border-top: 0;
+  background:
+    radial-gradient(ellipse at 50% 0%, rgb(244 235 217 / 52%) 0%, transparent 56%),
+    #faf9f6 !important;
+}
+
+/* 2. Remove distracting strips clutter — keep runway & capabilities subtle & unified */
+body.home-marketplace .campaign-runway {
+  padding-block: 18px;
+}
+body.home-marketplace .campaign-runway-inner {
+  padding-block: 0;
+}
+body.home-marketplace .capability-strip {
+  padding-block: 16px;
+  border-top: 0;
+}
+body.home-marketplace .capability-pills span {
+  background: #ffffff;
+  border-color: #e6e2d8;
+  color: #334155;
+}
+
+/* Tighter, cleaner vertical rhythm (no dead gaps between sections) */
+body.home-marketplace .pr-hero {
+  min-height: auto !important;
+  padding-block: clamp(104px, 10vw, 134px) clamp(38px, 4.5vw, 56px) !important;
+}
+body.home-marketplace .pr-hero > .wrap.pr-hero-grid {
+  padding-block: 0 !important;
+}
+body.home-marketplace .section-pad {
+  padding-block: clamp(44px, 5vw, 68px) !important;
+}
+body.home-marketplace .section-heading {
+  margin-bottom: clamp(22px, 2.8vw, 32px) !important;
+}
+body.home-marketplace .academy-secondary {
+  padding-block: clamp(38px, 4.5vw, 56px) !important;
+}
+body.home-marketplace .section-heading h2,
+body.home-marketplace .agency-portfolio-inner h2,
+body.home-marketplace .contact-copy h2,
+body.home-marketplace .academy-secondary-copy h2 {
+  color: #0f172a;
+  font-family: var(--display);
+  font-weight: 700;
+  letter-spacing: -0.02em;
+}
+body.home-marketplace .section-heading h2 em,
+body.home-marketplace .agency-portfolio-inner h2 em,
+body.home-marketplace .contact-copy h2 em,
+body.home-marketplace .pr-hero h1 em {
+  color: #9f712d;
+  background: none;
+  -webkit-text-fill-color: #9f712d;
+  animation: none;
+}
+body.home-marketplace .eyebrow,
+body.home-marketplace .light-eyebrow {
+  color: #64748b;
+  justify-content: center;
+}
+body.home-marketplace .eyebrow > span:first-child:not(.status-dot) {
+  color: #9f712d;
+}
+
+/* 4. ONE unified frosted-glass card language across every section */
+body.home-marketplace .agency-pillar-card,
+body.home-marketplace .agency-market-facts,
+body.home-marketplace .pr-sector-card,
+body.home-marketplace .pr-desk-card,
+body.home-marketplace .pr-desk-card.pr-desk-card-featured,
+body.home-marketplace .pr-measure-strip,
+body.home-marketplace .agency-benefit-grid article,
+body.home-marketplace .journey-step,
+body.home-marketplace .faq-item,
+body.home-marketplace .contact-start {
+  background: rgb(255 255 255 / 58%) !important;
+  backdrop-filter: blur(18px) saturate(145%) !important;
+  -webkit-backdrop-filter: blur(18px) saturate(145%) !important;
+  color: #0f172a !important;
+  border: 1px solid rgb(255 255 255 / 72%) !important;
+  border-radius: 14px !important;
+  box-shadow: 0 10px 32px rgb(15 23 42 / 6%), inset 0 1px 0 rgb(255 255 255 / 82%) !important;
+}
+
+/* Remove jarring dark/cyan/top-line mismatches on individual cards */
+body.home-marketplace .agency-pillar-card::before,
+body.home-marketplace .agency-pillar-card::after {
+  display: none !important;
+}
+body.home-marketplace .agency-pillar-card.agency-pillar-featured {
+  border-top: 1px solid #d9c293 !important;
+}
+body.home-marketplace .pr-desk-card.pr-desk-card-featured {
+  border-color: #d9c293 !important;
+}
+body.home-marketplace .pr-desk-card.pr-desk-card-featured h3 {
+  color: #0f172a !important;
+}
+body.home-marketplace .pr-desk-card.pr-desk-card-featured p {
+  color: #475569 !important;
+}
+body.home-marketplace .pr-desk-card.pr-desk-card-featured .pr-desk-tag {
+  color: #9f712d !important;
+  background: #f4ebd9 !important;
+  border-color: #e5d3b0 !important;
+}
+
+/* Consistent subtle hover across all homepage cards */
+@media (hover: hover) and (prefers-reduced-motion: no-preference) {
+  body.home-marketplace .agency-pillar-card:hover,
+  body.home-marketplace .pr-sector-card:hover,
+  body.home-marketplace .pr-desk-card:hover,
+  body.home-marketplace .agency-benefit-grid article:hover,
+  body.home-marketplace .journey-step:hover,
+  body.home-marketplace .studio-gallery-card:hover {
+    border-color: #d4af6a !important;
+    box-shadow: 0 10px 26px rgb(15 23 42 / 7%) !important;
+    transform: translateY(-2px) !important;
+  }
+}
+
+/* 5. Unified form controls inside #contact */
+body.home-marketplace .contact-form label {
+  color: #334155;
+  text-align: left;
+}
+body.home-marketplace .contact-form input,
+body.home-marketplace .contact-form select,
+body.home-marketplace .contact-form textarea {
+  background: #faf9f6 !important;
+  border: 1px solid #d8d3c7 !important;
+  border-radius: 8px !important;
+  color: #0f172a !important;
+}
+body.home-marketplace .contact-form input:focus,
+body.home-marketplace .contact-form select:focus,
+body.home-marketplace .contact-form textarea:focus {
+  background: #ffffff !important;
+  border-color: #b8863b !important;
+  box-shadow: 0 0 0 3px rgb(184 134 59 / 12%) !important;
+}
+body.home-marketplace .campaign-compliance-note {
+  color: #64748b !important;
+}
+
+/* 6. Unified button radius & colors */
+body.home-marketplace .cta-primary,
+body.home-marketplace .cta-secondary,
+body.home-marketplace .submit-button,
+body.home-marketplace .btn-dark,
+body.home-marketplace .btn-outline-dark,
+body.home-marketplace .home-service-links a,
+body.home-marketplace .footer-project-link {
+  border-radius: 8px !important;
+}
+body.home-marketplace .cta-primary,
+body.home-marketplace .submit-button,
+body.home-marketplace .btn-dark,
+body.home-marketplace .footer-project-link {
+  background: #0f172a !important;
+  border-color: #0f172a !important;
+  color: #ffffff !important;
+}
+body.home-marketplace .cta-primary:hover,
+body.home-marketplace .submit-button:hover,
+body.home-marketplace .btn-dark:hover,
+body.home-marketplace .footer-project-link:hover {
+  background: #1e293b !important;
+  border-color: #1e293b !important;
+}
+body.home-marketplace .cta-secondary,
+body.home-marketplace .btn-outline-dark {
+  background: #ffffff !important;
+  border-color: #d8d3c7 !important;
+  color: #0f172a !important;
+}
+body.home-marketplace .cta-secondary:hover,
+body.home-marketplace .btn-outline-dark:hover {
+  background: #f4ebd9 !important;
+  border-color: #b8863b !important;
+}
+
+/* 7. Unified frosted glass header & footer dividers */
+body.home-marketplace .site-header {
+  background: rgb(255 255 255 / 55%) !important;
+  backdrop-filter: blur(22px) saturate(165%) !important;
+  -webkit-backdrop-filter: blur(22px) saturate(165%) !important;
+  border-bottom: 1px solid rgb(255 255 255 / 68%) !important;
+  box-shadow: 0 8px 30px rgb(15 23 42 / 6%), inset 0 -1px 0 rgb(226 232 240 / 55%) !important;
+}
+body.home-marketplace .site-footer .footer-bottom {
+  border-top-color: #eae6dc !important;
+}
+body.home-marketplace .site-footer .back-top {
+  border-top-color: #eae6dc !important;
+}
+
+/* Soft Blurred 3D Depth Scroll Background Layer */
+#studio-scroll-3d-bg {
+  position: fixed;
+  inset: 0;
+  width: 100vw;
+  height: 100vh;
+  z-index: 0;
+  pointer-events: none;
+  filter: blur(42px);
+  transform: scale(1.08);
+  opacity: 0.92;
+}
+body.home-marketplace main,
+body.home-marketplace .site-footer {
+  position: relative;
+  z-index: 1;
+}
+/* Let the 3D scroll scene subtly shine through every homepage section */
+body.home-marketplace .pr-hero,
+body.home-marketplace .campaign-runway,
+body.home-marketplace .capability-strip,
+body.home-marketplace .agency-pillars-section,
+body.home-marketplace .pr-sectors-section,
+body.home-marketplace .pr-desk-section,
+body.home-marketplace .agency-why-section,
+body.home-marketplace .process,
+body.home-marketplace .agency-portfolio-preview,
+body.home-marketplace .home-faq,
+body.home-marketplace .contact,
+body.home-marketplace .academy-secondary {
+  background: transparent !important;
+}
+body.home-marketplace .pr-hero-media,
+body.home-marketplace .pr-hero-shade {
+  display: none !important;
+}
+body.home-marketplace .site-footer {
+  background: rgb(250 249 246 / 88%) !important;
+  backdrop-filter: blur(8px);
+}

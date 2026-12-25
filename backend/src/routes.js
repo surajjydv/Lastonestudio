@@ -1222,6 +1222,68 @@ export async function handleApiRequest(req, res, db, url, mailer) {
       return json(res, 200, { ok: true });
     }
 
+    if (method === "GET" && pathname === "/api/internships/certificates") {
+      if (!user) return json(res, 401, { error: "Sign in to view or generate your internship certificates." });
+      const passedQuizzes = await db.prepare(
+        `SELECT q.target_id AS "trackId", MAX(q.score) AS "bestScore", MAX(q.created_at) AS "passedAt",
+                t.title AS "trackTitle", t.division, t.slug
+         FROM quiz_attempts q
+         JOIN internship_tracks t ON t.id = q.target_id
+         WHERE q.user_id = ? AND q.target_type = 'INTERNSHIP' AND q.passed = 1
+         GROUP BY q.target_id, t.title, t.division, t.slug`
+      ).all(user.id);
+
+      const selectedApps = await db.prepare(
+        `SELECT a.track_id AS "trackId", a.status, a.screening_score AS "screeningScore",
+                a.created_at AS "createdAt", t.title AS "trackTitle", t.division, t.slug
+         FROM internship_applications a
+         JOIN internship_tracks t ON t.id = a.track_id
+         WHERE a.user_id = ? AND a.status IN ('SELECTED', 'ONBOARDED')`
+      ).all(user.id);
+
+      const certMap = new Map();
+      const makeCode = (trackId, issuedAt) => {
+        const year = new Date(issuedAt || Date.now()).getUTCFullYear();
+        const digest = crypto
+          .createHash("sha256")
+          .update(`LOS-CERT:${user.id}:${trackId}:${year}`)
+          .digest("hex")
+          .slice(0, 8)
+          .toUpperCase();
+        return `LOS-INT-${year}-${digest}`;
+      };
+
+      for (const row of passedQuizzes) {
+        certMap.set(row.trackId, {
+          certificateId: makeCode(row.trackId, row.passedAt),
+          recipientName: user.name,
+          trackId: row.trackId,
+          trackTitle: row.trackTitle,
+          division: row.division,
+          slug: row.slug,
+          basis: "Quiz Passed",
+          score: Number(row.bestScore),
+          issuedAt: row.passedAt
+        });
+      }
+      for (const row of selectedApps) {
+        const existing = certMap.get(row.trackId);
+        certMap.set(row.trackId, {
+          certificateId: existing?.certificateId || makeCode(row.trackId, row.createdAt),
+          recipientName: user.name,
+          trackId: row.trackId,
+          trackTitle: row.trackTitle,
+          division: row.division,
+          slug: row.slug,
+          basis: `Internship ${row.status.charAt(0)}${row.status.slice(1).toLowerCase()}`,
+          score: existing?.score ?? (row.screeningScore != null ? Number(row.screeningScore) : null),
+          issuedAt: row.createdAt || existing?.issuedAt || new Date().toISOString()
+        });
+      }
+
+      return json(res, 200, { certificates: [...certMap.values()] });
+    }
+
     if (method === "GET" && pathname === "/api/internships/applications") {
       if (!user) return json(res, 401, { error: "Sign in to view your applications." });
       const applications = await db.prepare(
