@@ -683,12 +683,12 @@ body .btn-outline-dark:hover {
 
 body.auth-only-page {
   color: var(--ink);
-  background: #faf9f6;
+  background: radial-gradient(ellipse at 50% 0, #f4ebd9, transparent 60%), #faf9f6;
 }
 
 body.auth-only-page .auth-only-shell {
   color: var(--ink);
-  background: radial-gradient(ellipse at 50% 0, #f4ebd9, transparent 60%), #faf9f6;
+  background: transparent;
 }
 
 body.auth-only-page .auth-only-brand {

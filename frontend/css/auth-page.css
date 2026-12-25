@@ -362,7 +362,7 @@
     min-height: 100dvh;
     display: flex;
     flex-direction: column;
-    padding: 32px 20px max(28px, env(safe-area-inset-bottom));
+    padding: 16px 20px max(48px, calc(env(safe-area-inset-bottom) + 32px));
   }
 
   .auth-only-shell {
@@ -382,16 +382,36 @@
 
   .auth-mid-logo {
     display: flex;
+    flex-direction: column;
     align-items: center;
     justify-content: center;
-    flex: 1 0 auto;
-    padding-block: 24px;
+    gap: 14px;
+    flex: 1 1 auto;
+    min-height: 0;
+    padding-block: 8px;
   }
 
   .auth-mid-logo img {
     width: clamp(92px, 28vw, 128px);
     height: auto;
     filter: drop-shadow(0 14px 28px rgb(15 23 42 / 10%));
+  }
+
+  .auth-mid-wordmark {
+    color: #0f172a;
+    font: 800 clamp(20px, 5.8vw, 24px)/1 var(--display);
+    letter-spacing: 0.09em;
+    text-transform: uppercase;
+    text-align: center;
+  }
+
+  .auth-mid-wordmark > span {
+    display: block;
+    margin-top: 7px;
+    color: #334155;
+    font: 700 10px/1 var(--body);
+    letter-spacing: 0.42em;
+    text-indent: 0.42em;
   }
 
   .auth-only-shell #auth-forms-mount,

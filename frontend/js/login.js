@@ -142,11 +142,13 @@ async function init() {
   const description = document.querySelector("#auth-context-description");
   if (safeRedirectTarget) {
     const learnerFlow = /^(internships|academy)\.html/i.test(safeRedirectTarget);
-    title.textContent = "Sign in to continue";
-    description.textContent = learnerFlow
-      ? "Sign in or create a learner account to continue with your application or enrollment."
-      : "Sign in or create a client account to continue with your project enquiry.";
-  } else {
+    if (title) title.textContent = "Sign in to continue";
+    if (description) {
+      description.textContent = learnerFlow
+        ? "Sign in or create a learner account to continue with your application or enrollment."
+        : "Sign in or create a client account to continue with your project enquiry.";
+    }
+  } else if (description) {
     description.textContent = "Sign in or create an account to access your studio services.";
   }
   render();

@@ -207,6 +207,28 @@ body.home-marketplace .home-service-links a,
 body.home-marketplace .footer-project-link {
   border-radius: 8px !important;
 }
+body.home-marketplace .home-service-links a {
+  justify-content: center !important;
+  text-align: center;
+  white-space: nowrap;
+}
+@media (max-width: 680px) {
+  body.home-marketplace .home-service-links {
+    display: grid !important;
+    grid-template-columns: repeat(2, minmax(0, 1fr)) !important;
+    gap: 8px !important;
+    width: 100%;
+  }
+  body.home-marketplace .home-service-links a {
+    width: 100%;
+    min-width: 0;
+    min-height: 44px;
+    padding-inline: 8px !important;
+    gap: 0 !important;
+    font-size: clamp(8.5px, 2.4vw, 10.5px) !important;
+    letter-spacing: 0.025em !important;
+  }
+}
 body.home-marketplace .cta-primary,
 body.home-marketplace .submit-button,
 body.home-marketplace .btn-dark,
@@ -508,6 +530,107 @@ body.home-marketplace .pr-hero::after {
     border-top: 1px solid #f0ece2;
     font-size: 10.5px;
     width: 100%;
+  }
+}
+
+/* Mobile 2-column Why/Benefit grid with 1->2 connector arrows */
+@media (max-width: 680px) {
+  body.home-marketplace .agency-benefit-grid {
+    display: grid !important;
+    grid-template-columns: repeat(2, minmax(0, 1fr)) !important;
+    gap: 14px 20px !important;
+    border: 0 !important;
+  }
+  body.home-marketplace .agency-benefit-grid article {
+    position: relative;
+    padding: 14px 11px !important;
+    background: #ffffff !important;
+    backdrop-filter: none !important;
+    -webkit-backdrop-filter: none !important;
+    border: 1px solid #e6e2d8 !important;
+    border-radius: 12px !important;
+    box-shadow: 0 2px 8px rgb(15 23 42 / 4%) !important;
+  }
+  body.home-marketplace .agency-benefit-grid article span {
+    font-size: 10px !important;
+  }
+  body.home-marketplace .agency-benefit-grid article h3 {
+    margin: 6px 0 5px !important;
+    font-size: 13px !important;
+    line-height: 1.25 !important;
+  }
+  body.home-marketplace .agency-benefit-grid article p {
+    margin: 0 !important;
+    font-size: 11px !important;
+    line-height: 1.45 !important;
+  }
+  body.home-marketplace .agency-benefit-grid article:nth-child(odd)::after {
+    content: "\2192";
+    position: absolute;
+    right: -19px;
+    top: 50%;
+    transform: translateY(-50%);
+    width: 18px;
+    height: 18px;
+    display: grid;
+    place-items: center;
+    border-radius: 50%;
+    background: #f4ebd9;
+    border: 1px solid #d4af6a;
+    color: #9f712d;
+    font-size: 10px;
+    font-weight: 800;
+    line-height: 1;
+    z-index: 2;
+    pointer-events: none;
+  }
+
+  /* Fresh 2-column How It Works (.journey-grid) with gold step rail (distinct from boxed benefit cards) */
+  body.home-marketplace .journey-grid {
+    display: grid !important;
+    grid-template-columns: repeat(2, minmax(0, 1fr)) !important;
+    gap: 16px 12px !important;
+    border: 0 !important;
+  }
+  body.home-marketplace .journey-step {
+    position: relative;
+    padding: 12px 10px 12px 12px !important;
+    background: transparent !important;
+    backdrop-filter: none !important;
+    -webkit-backdrop-filter: none !important;
+    border: 0 !important;
+    border-top: 2px solid #d4af6a !important;
+    border-radius: 0 !important;
+    box-shadow: none !important;
+    text-align: left !important;
+    align-items: flex-start !important;
+  }
+  body.home-marketplace .journey-step span {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    min-width: 28px;
+    height: 22px;
+    padding-inline: 6px;
+    border-radius: 999px;
+    background: #0f172a;
+    color: #f4ebd9 !important;
+    font-size: 9.5px !important;
+    font-weight: 800 !important;
+    letter-spacing: 0.06em;
+    margin-bottom: 8px;
+  }
+  body.home-marketplace .journey-step h3 {
+    margin: 0 0 4px !important;
+    font-size: 13px !important;
+    line-height: 1.25 !important;
+    text-align: left !important;
+  }
+  body.home-marketplace .journey-step p {
+    margin: 0 !important;
+    font-size: 11px !important;
+    line-height: 1.45 !important;
+    text-align: left !important;
   }
 }
 

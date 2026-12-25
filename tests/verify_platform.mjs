@@ -422,7 +422,7 @@ test("Static pages serve 200 and internal files are blocked", async (t) => {
   const loginPage = await req(baseUrl, "/login.html");
   assert.match(loginPage.text, /class="auth-only-page"/);
   assert.match(loginPage.text, /id="auth-forms-mount"/);
-  assert.match(loginPage.text, /id="auth-context-description"/);
+  assert.match(loginPage.text, /brand-mark\.svg/);
   assert.doesNotMatch(loginPage.text, /class="site-header"|class="site-footer"|class="portal-hero"/);
 
   const serviceEnquiryPage = await req(baseUrl, "/service-enquiry.html");
