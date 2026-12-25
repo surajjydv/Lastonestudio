@@ -1527,7 +1527,8 @@ test("Client Service Marketplace: /api/services catalog, INR pricing, and select
 
   const indexRes = await req(baseUrl, "/index.html");
   assert.equal(indexRes.status, 200);
-  assert.match(indexRes.text, /Political Campaign Support/);
+  assert.match(indexRes.text, /id="hero-title"/);
+  assert.match(indexRes.text, /Political Campaigns/);
   assert.match(indexRes.text, /id="quick-campaign-form"/);
   assert.match(indexRes.text, /id="agency-pillar-grid"/);
   assert.match(indexRes.text, /data-show-pricing="false"/);

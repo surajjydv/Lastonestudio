@@ -285,6 +285,137 @@ body.home-marketplace .pr-hero-media,
 body.home-marketplace .pr-hero-shade {
   display: none !important;
 }
+
+/* Geometric diagonal hero background (Midnight Navy + Champagne Gold on Warm Ivory) */
+body.home-marketplace .pr-hero {
+  position: relative;
+  isolation: isolate;
+  overflow: hidden;
+  min-height: clamp(580px, 84dvh, 820px) !important;
+  padding-block: clamp(110px, 12vw, 150px) clamp(64px, 7vw, 100px) !important;
+  display: flex !important;
+  align-items: center !important;
+  background:
+    linear-gradient(128deg, rgb(15 23 42 / 7%) 0%, transparent 42%),
+    radial-gradient(ellipse at 12% 88%, rgb(244 235 217 / 68%) 0%, transparent 46%),
+    transparent !important;
+}
+body.home-marketplace .pr-hero > .wrap.pr-hero-grid {
+  position: relative;
+  z-index: 2;
+  width: min(100% - var(--gutter) * 2, 1360px) !important;
+  margin-inline: auto !important;
+  align-items: flex-start !important;
+  text-align: left !important;
+}
+body.home-marketplace .pr-hero > .wrap.pr-hero-grid > div {
+  align-items: flex-start !important;
+  text-align: left !important;
+  max-width: 640px;
+}
+body.home-marketplace .pr-hero .eyebrow {
+  justify-content: flex-start !important;
+  margin-inline: 0 !important;
+}
+body.home-marketplace .pr-hero h1 {
+  text-align: left !important;
+  margin-inline: 0 !important;
+  font-size: clamp(46px, 5.8vw, 76px) !important;
+  line-height: 1.02 !important;
+}
+body.home-marketplace .pr-hero-lead {
+  text-align: left !important;
+  margin-inline: 0 !important;
+  max-width: 560px !important;
+}
+body.home-marketplace .pr-hero .hero-actions {
+  justify-content: flex-start !important;
+}
+body.home-marketplace .pr-hero .cta-primary,
+body.home-marketplace .pr-hero .cta-secondary {
+  min-width: 0 !important;
+  justify-content: center !important;
+  padding-inline: 22px !important;
+}
+body.home-marketplace .pr-hero::before,
+body.home-marketplace .pr-hero::after {
+  content: "";
+  position: absolute;
+  pointer-events: none;
+  z-index: 0;
+  border-radius: 68px;
+}
+/* Right angled Midnight Navy textured diamond / chevron shape */
+body.home-marketplace .pr-hero::before {
+  width: clamp(400px, 48vw, 760px);
+  height: clamp(400px, 48vw, 760px);
+  right: clamp(-210px, -11vw, -70px);
+  top: 52%;
+  transform: translateY(-50%) rotate(45deg);
+  background:
+    radial-gradient(rgb(15 23 42 / 14%) 1.2px, transparent 1.2px) 0 0 / 16px 16px,
+    linear-gradient(155deg, rgb(15 23 42 / 13%) 0%, rgb(15 23 42 / 5%) 100%);
+  border: 1px solid rgb(15 23 42 / 10%);
+}
+/* Overlapping Champagne Gold angled ribbon */
+body.home-marketplace .pr-hero::after {
+  width: clamp(260px, 30vw, 480px);
+  height: clamp(460px, 58vw, 860px);
+  right: clamp(20px, 10vw, 200px);
+  top: 50%;
+  transform: translateY(-48%) rotate(32deg);
+  background: linear-gradient(150deg, rgb(184 134 59 / 22%) 0%, rgb(244 235 217 / 38%) 55%, transparent 100%);
+  border: 1px solid rgb(184 134 59 / 22%);
+}
+@media (max-width: 680px) {
+  body.home-marketplace .pr-hero {
+    min-height: clamp(460px, 72dvh, 560px) !important;
+    padding-block: 96px 48px !important;
+  }
+  body.home-marketplace .pr-hero > .wrap.pr-hero-grid {
+    align-items: center !important;
+    text-align: center !important;
+  }
+  body.home-marketplace .pr-hero > .wrap.pr-hero-grid > div {
+    align-items: center !important;
+    text-align: center !important;
+  }
+  body.home-marketplace .pr-hero .eyebrow {
+    justify-content: center !important;
+    margin-inline: auto !important;
+  }
+  body.home-marketplace .pr-hero h1 {
+    text-align: center !important;
+    margin-inline: auto !important;
+    font-size: clamp(36px, 10vw, 48px) !important;
+  }
+  body.home-marketplace .pr-hero-lead {
+    text-align: center !important;
+    margin-inline: auto !important;
+  }
+  body.home-marketplace .pr-hero .hero-actions {
+    justify-content: center !important;
+  }
+  body.home-marketplace .pr-hero .cta-primary,
+  body.home-marketplace .pr-hero .cta-secondary {
+    padding-inline: 8px !important;
+  }
+  body.home-marketplace .pr-hero::before {
+    width: 300px;
+    height: 300px;
+    right: -180px;
+    opacity: 0.72;
+    border-radius: 44px;
+  }
+  body.home-marketplace .pr-hero::after {
+    width: 185px;
+    height: 340px;
+    right: -95px;
+    opacity: 0.65;
+    border-radius: 36px;
+  }
+}
+
 /* Mobile zig-zag layout for What We Do service pillars (lightweight, no heavy blur/effects) */
 @media (max-width: 680px) {
   body.home-marketplace .agency-pillar-grid {

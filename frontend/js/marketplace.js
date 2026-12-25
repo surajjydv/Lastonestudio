@@ -124,7 +124,7 @@ function renderServiceCards() {
           </ul>
           ${item.notes ? `<p class="service-note-box">${esc(item.notes)}</p>` : ""}
           <div class="service-market-foot">
-            <a class="book-btn" href="${esc(buildBookingUrl(item))}">${item.id === "political-campaign-run" ? "View package & book" : "Book Service"} &nearr;</a>
+            <a class="book-btn" href="${esc(buildBookingUrl(item))}">${item.id === "political-campaign-run" ? "View package & book" : "Book Service"}</a>
           </div>
         </div>
       </article>
@@ -172,7 +172,7 @@ function renderAgencyPillars() {
             <small>${esc(servicePackage?.priceNote || firstService?.notes || "Final scope is confirmed in your proposal.")}</small>
           </div>
         ` : ""}
-        <a href="${esc(pillar.detailHref)}">Explore service <span aria-hidden="true">&nearr;</span></a>
+        <a href="${esc(pillar.detailHref)}">Explore service</a>
       </div>
     </article>
     `;
@@ -215,7 +215,7 @@ function renderAgencyPackages() {
         </div>
         <ul>${plans.map((plan) => `<li><span>${esc(plan.name)}</span><strong>${esc(plan.priceLabel)}</strong></li>`).join("")}</ul>
         <p>${esc(servicePackage.priceNote || "Final deliverables and scope are confirmed in your proposal.")}</p>
-        <a href="${esc(buildServiceEnquiryUrl({ pillarId: pillar.id, packageName: servicePackage.title }))}">Discuss this service <span aria-hidden="true">&nearr;</span></a>
+        <a href="${esc(buildServiceEnquiryUrl({ pillarId: pillar.id, packageName: servicePackage.title }))}">Discuss this service</a>
       </article>
     `;
   }).join("");
@@ -287,7 +287,7 @@ function updateBuilderSummary() {
     estimateEl.textContent = "Select services";
     estimateEl.style.fontSize = "clamp(22px, 2.5vw, 28px)";
     listEl.innerHTML = "<li>Choose one or more services on the left to calculate an indicative baseline estimate.</li>";
-    ctaEl.textContent = "Request Custom Quote ↗";
+    ctaEl.textContent = "Request Custom Quote";
     ctaEl.setAttribute("href", "start-project.html?type=other");
     return;
   }
@@ -297,7 +297,7 @@ function updateBuilderSummary() {
     : "Custom quotation required";
   estimateEl.style.fontSize = "";
   listEl.innerHTML = chosen.map((c) => `<li>${esc(c)}</li>`).join("");
-  ctaEl.innerHTML = `${estimate.requiresQuote ? "Request Custom Quote" : "Book Custom Package"} <span aria-hidden="true">&nearr;</span>`;
+  ctaEl.innerHTML = `${estimate.requiresQuote ? "Request Custom Quote" : "Book Custom Package"}`;
 
   const params = new URLSearchParams();
   params.set("type", "other");

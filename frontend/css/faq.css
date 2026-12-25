@@ -1,0 +1,347 @@
+/* =====================================================================
+   LAST ONE STUDIO — DEDICATED FAQ PAGE
+   Zero-lag accordions · Instant search & category filtering
+   Palette: Midnight Navy #0F172A · Warm Ivory #FAF9F6 · Gold #9F712D
+   ===================================================================== */
+
+body.faq-page {
+  background: #faf9f6;
+  color: #0f172a;
+}
+
+.faq-page-main {
+  padding-top: 84px;
+  padding-bottom: clamp(56px, 7vw, 96px);
+  min-height: 75dvh;
+}
+
+.faq-hero {
+  text-align: center;
+  max-width: 720px;
+  margin: 0 auto clamp(28px, 4vw, 44px);
+  padding-inline: 16px;
+}
+
+.faq-hero .eyebrow {
+  justify-content: center;
+  margin-bottom: 12px;
+  color: #64748b;
+}
+
+.faq-hero .eyebrow > span:first-child {
+  color: #9f712d;
+}
+
+.faq-hero h1 {
+  margin: 0;
+  font-family: var(--display);
+  font-size: clamp(32px, 5.2vw, 56px);
+  line-height: 1.06;
+  letter-spacing: -0.025em;
+  color: #0f172a;
+}
+
+.faq-hero h1 em {
+  color: #9f712d;
+  font-style: normal;
+}
+
+.faq-hero-lead {
+  margin: 14px auto 0;
+  max-width: 540px;
+  color: #475569;
+  font-size: clamp(14px, 1.4vw, 16px);
+  line-height: 1.6;
+}
+
+.faq-controls {
+  max-width: 820px;
+  margin: 0 auto 24px;
+  padding-inline: 16px;
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.faq-search-wrap {
+  position: relative;
+  width: 100%;
+}
+
+.faq-search-input {
+  width: 100%;
+  min-height: 46px;
+  padding: 0 42px 0 16px;
+  background: #ffffff;
+  border: 1px solid #d8d3c7;
+  border-radius: 10px;
+  color: #0f172a;
+  font-size: 14px;
+  outline: none;
+  transition: border-color 0.15s ease;
+}
+
+.faq-search-input:focus {
+  border-color: #9f712d;
+}
+
+.faq-search-clear {
+  position: absolute;
+  right: 8px;
+  top: 50%;
+  transform: translateY(-50%);
+  width: 30px;
+  height: 30px;
+  border: 0;
+  border-radius: 6px;
+  background: #f1f3f6;
+  color: #334155;
+  font-size: 16px;
+  line-height: 1;
+  cursor: pointer;
+}
+
+.faq-search-clear:hover {
+  background: #e2e8f0;
+  color: #0f172a;
+}
+
+.faq-filter-bar {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 8px;
+}
+
+.faq-chip {
+  min-height: 36px;
+  padding: 0 14px;
+  border-radius: 999px;
+  border: 1px solid #d8d3c7;
+  background: #ffffff;
+  color: #334155;
+  font-size: 12px;
+  font-weight: 700;
+  cursor: pointer;
+  transition: background-color 0.14s ease, border-color 0.14s ease, color 0.14s ease;
+}
+
+.faq-chip:hover {
+  border-color: #b8863b;
+  color: #0f172a;
+}
+
+.faq-chip.is-active {
+  background: #0f172a;
+  border-color: #0f172a;
+  color: #ffffff;
+}
+
+.faq-container {
+  max-width: 820px;
+  margin: 0 auto;
+  padding-inline: 16px;
+}
+
+.faq-count {
+  margin: 0 0 12px;
+  color: #64748b;
+  font-size: 12px;
+  font-weight: 600;
+  text-align: right;
+}
+
+.faq-list {
+  display: grid;
+  gap: 10px;
+}
+
+.faq-item {
+  background: #ffffff;
+  border: 1px solid #e6e2d8;
+  border-radius: 12px;
+  contain: layout style;
+  box-shadow: 0 2px 10px rgb(15 23 42 / 3%);
+}
+
+.faq-item[open] {
+  border-color: #d4af6a;
+}
+
+.faq-item summary {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  padding: 16px 20px;
+  color: #0f172a;
+  font: 700 15px/1.4 var(--display);
+  cursor: pointer;
+  list-style: none;
+  user-select: none;
+  text-align: left;
+}
+
+.faq-item summary::-webkit-details-marker {
+  display: none;
+}
+
+.faq-item summary::after {
+  flex: 0 0 auto;
+  content: "+";
+  color: #9f712d;
+  font-size: 20px;
+  font-weight: 600;
+  line-height: 1;
+  transition: transform 0.14s cubic-bezier(0.2, 0, 0, 1);
+  will-change: transform;
+}
+
+.faq-item[open] summary::after {
+  transform: rotate(45deg);
+}
+
+.faq-item-meta {
+  display: block;
+  margin: 0 20px 6px;
+  color: #9f712d;
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+}
+
+.faq-item p {
+  margin: 0;
+  padding: 0 20px 18px;
+  color: #475569;
+  font-size: 14px;
+  line-height: 1.65;
+  text-align: left;
+}
+
+.faq-empty {
+  text-align: center;
+  padding: 36px 20px;
+  background: #ffffff;
+  border: 1px dashed #d8d3c7;
+  border-radius: 12px;
+  color: #475569;
+}
+
+.faq-empty p {
+  margin: 0 0 14px;
+  font-size: 14px;
+}
+
+.faq-empty button {
+  min-height: 40px;
+  padding: 0 18px;
+  border-radius: 8px;
+  border: 1px solid #0f172a;
+  background: #0f172a;
+  color: #ffffff;
+  font-size: 12px;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.faq-cta-band {
+  max-width: 820px;
+  margin: clamp(32px, 5vw, 52px) auto 0;
+  padding: 28px 24px;
+  background: #ffffff;
+  border: 1px solid #e6e2d8;
+  border-radius: 14px;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 18px;
+  box-shadow: 0 4px 16px rgb(15 23 42 / 4%);
+}
+
+.faq-cta-copy h2 {
+  margin: 0;
+  font-family: var(--display);
+  font-size: clamp(20px, 2.6vw, 26px);
+  color: #0f172a;
+}
+
+.faq-cta-copy p {
+  margin: 6px 0 0;
+  font-size: 13.5px;
+  color: #475569;
+}
+
+.faq-cta-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+}
+
+.faq-btn-primary,
+.faq-btn-secondary {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 44px;
+  padding: 0 20px;
+  border-radius: 8px;
+  font-size: 12px;
+  font-weight: 700;
+  white-space: nowrap;
+}
+
+.faq-btn-primary {
+  background: #0f172a;
+  border: 1px solid #0f172a;
+  color: #ffffff;
+}
+
+.faq-btn-secondary {
+  background: #ffffff;
+  border: 1px solid #d8d3c7;
+  color: #0f172a;
+}
+
+@media (max-width: 680px) {
+  .faq-page-main {
+    padding-top: 72px;
+  }
+
+  .faq-search-input {
+    font-size: 16px;
+  }
+
+  .faq-filter-bar {
+    justify-content: flex-start;
+  }
+
+  .faq-item summary {
+    padding: 14px 16px;
+    font-size: 14px;
+  }
+
+  .faq-item-meta {
+    margin-inline: 16px;
+  }
+
+  .faq-item p {
+    padding: 0 16px 14px;
+    font-size: 13px;
+  }
+
+  .faq-cta-band {
+    margin-inline: 16px;
+    padding: 22px 18px;
+  }
+
+  .faq-cta-actions {
+    width: 100%;
+  }
+
+  .faq-cta-actions a {
+    flex: 1 1 0;
+  }
+}

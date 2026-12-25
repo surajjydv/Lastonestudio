@@ -55,7 +55,7 @@ function renderPage(data) {
         <h3>${esc(plan.name)}</h3>
         <strong>${esc(plan.priceLabel)}</strong>
         <p>${esc(packageData?.priceNote || "Scope and exact deliverables are confirmed in a written proposal.")}</p>
-        <a href="${esc(buildEnquiryUrl(data, plan.name))}">Discuss this option <span aria-hidden="true">&nearr;</span></a>
+        <a href="${esc(buildEnquiryUrl(data, plan.name))}">Discuss this option</a>
       </article>
     `).join("")
     : '<p class="service-detail-empty">Pricing is scoped to the brief. Request a custom quotation.</p>';

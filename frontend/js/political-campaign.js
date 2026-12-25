@@ -31,7 +31,7 @@ function renderCampaignPricing() {
             <p class="campaign-pricing-amount">${esc(plan.priceLabel)}</p>
             <p class="campaign-pricing-scope">Campaign workstreams, deliverables, production volume, review rounds and timing are confirmed in your written proposal. No fixed output count is implied by this range.</p>
             <p class="campaign-pricing-exclusion">${esc(campaignPackage.priceNote || "Media spend and third-party costs are separate unless included in writing.")}</p>
-            <a href="${esc(buildCampaignEnquiryUrl(packageName, estimate))}">Discuss this option <span aria-hidden="true">&nearr;</span></a>
+            <a href="${esc(buildCampaignEnquiryUrl(packageName, estimate))}">Discuss this option</a>
           </article>
         `;
       }).join("");
@@ -69,7 +69,7 @@ function renderCampaignPricing() {
             </div>
             <p>${esc(service.shortDescription)}</p>
             ${service.notes ? `<small>${esc(service.notes)}</small>` : ""}
-            <a href="${esc(href)}">Request details <span aria-hidden="true">&nearr;</span></a>
+            <a href="${esc(href)}">Request details</a>
           </article>
         `;
       }).join("");

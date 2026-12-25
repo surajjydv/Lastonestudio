@@ -114,7 +114,7 @@ function renderDashboard() {
             <span class="admin-workspace-count">${card.value}</span>
             <h2>${esc(card.label)}</h2>
             <p>${esc(card.description)}</p>
-            <span class="admin-workspace-open">Open workspace <span aria-hidden="true">&nearr;</span></span>
+            <span class="admin-workspace-open">Open workspace</span>
           </a>
         `).join("")}
       </section>
@@ -408,7 +408,7 @@ async function renderAcademy() {
         const assignmentUrl = safeHttpUrl(enrollment.assignment_url);
         return `<article class="portal-card admin-record">
           <div class="admin-record-heading"><div><p class="eyebrow">${esc(enrollment.course_title)} · ${esc(enrollment.student_email)}</p><h3>${esc(enrollment.student_name)}</h3></div><span class="status-badge">${esc(enrollment.skill_rating)}</span></div>
-          <p>${assignmentUrl ? `<a href="${assignmentUrl}" target="_blank" rel="noopener noreferrer">Open submitted assignment &nearr;</a>` : "No assignment submitted yet."}</p>
+          <p>${assignmentUrl ? `<a href="${assignmentUrl}" target="_blank" rel="noopener noreferrer">Open submitted assignment</a>` : "No assignment submitted yet."}</p>
           ${enrollment.assignment_notes ? `<p class="admin-note">${esc(enrollment.assignment_notes)}</p>` : ""}
           <form class="admin-evaluation-form" data-admin-enrollment="${enrollment.id}">
             <label>Score (0-100)<input name="assessmentScore" type="number" min="0" max="100" value="${enrollment.assessment_score ?? 80}" required /></label>
@@ -515,7 +515,7 @@ async function renderInternships() {
         <article class="portal-card admin-record">
           <div class="admin-record-heading"><div><p class="eyebrow">${esc(application.trackTitle)} · ${esc(application.division)}</p><h3>${esc(application.applicantName)}</h3><p class="admin-note">${esc(application.applicantEmail)}</p></div><span class="status-badge">${esc(application.status.replaceAll("_", " "))}</span></div>
           <p>${safeHttpUrl(application.portfolioUrl)
-            ? `<a href="${safeHttpUrl(application.portfolioUrl)}" target="_blank" rel="noopener noreferrer">Open portfolio &nearr;</a>`
+            ? `<a href="${safeHttpUrl(application.portfolioUrl)}" target="_blank" rel="noopener noreferrer">Open portfolio</a>`
             : "No portfolio link provided."}</p>
           <p class="admin-note"><strong>Assessment response:</strong> ${esc(application.assessmentResponse)}</p>
           <form class="admin-screen-form" data-admin-application="${application.id}">

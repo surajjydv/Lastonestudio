@@ -61,7 +61,7 @@ async function render() {
 
       <div class="inline-actions" style="margin-bottom:16px">
         <h2 style="margin:0;font:600 26px/1.2 var(--display)">Pathway A — Courses &amp; Practical Assessments</h2>
-        <a class="btn-outline-dark" href="academy.html">Browse 17 Courses &nearr;</a>
+        <a class="btn-outline-dark" href="academy.html">Browse 17 Courses</a>
       </div>
       <div class="stack-list" style="margin-bottom:40px">
         ${
@@ -73,7 +73,7 @@ async function render() {
 
       <div class="inline-actions" style="margin-bottom:16px">
         <h2 style="margin:0;font:600 26px/1.2 var(--display)">Pathway B — Internship Applications</h2>
-        <a class="btn-outline-dark" href="internships.html">Apply Directly &nearr;</a>
+        <a class="btn-outline-dark" href="internships.html">Apply Directly</a>
       </div>
       <div class="stack-list">
         ${
