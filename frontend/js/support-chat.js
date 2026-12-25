@@ -227,7 +227,88 @@ function initializeSupportChat() {
     }
   }
 
-  trigger.addEventListener("click", () => setOpen(panel.hidden));
+  const POS_KEY = "los_support_chat_pos";
+  const MARGIN = 10;
+
+  function applyPosition(left, top) {
+    const rect = trigger.getBoundingClientRect();
+    const w = rect.width || 110;
+    const h = rect.height || 40;
+    const clampedLeft = Math.max(MARGIN, Math.min(window.innerWidth - w - MARGIN, left));
+    const clampedTop = Math.max(MARGIN, Math.min(window.innerHeight - h - MARGIN, top));
+    root.style.left = `${clampedLeft}px`;
+    root.style.top = `${clampedTop}px`;
+    root.style.right = "auto";
+    root.style.bottom = "auto";
+    root.dataset.alignX = clampedLeft + w / 2 < window.innerWidth / 2 ? "left" : "right";
+    root.dataset.alignY = clampedTop + h / 2 < window.innerHeight / 2 ? "top" : "bottom";
+    return { left: clampedLeft, top: clampedTop };
+  }
+
+  try {
+    const saved = JSON.parse(localStorage.getItem(POS_KEY) || "null");
+    if (saved && Number.isFinite(saved.left) && Number.isFinite(saved.top)) {
+      requestAnimationFrame(() => applyPosition(saved.left, saved.top));
+    }
+  } catch {
+    // Ignore storage read errors.
+  }
+
+  let dragState = null;
+  let suppressClick = false;
+
+  trigger.addEventListener("pointerdown", (event) => {
+    if (event.button !== 0 && event.pointerType === "mouse") return;
+    const rect = root.getBoundingClientRect();
+    dragState = {
+      pointerId: event.pointerId,
+      startX: event.clientX,
+      startY: event.clientY,
+      originLeft: rect.left,
+      originTop: rect.top,
+      moved: false
+    };
+    trigger.setPointerCapture?.(event.pointerId);
+  });
+
+  trigger.addEventListener("pointermove", (event) => {
+    if (!dragState || event.pointerId !== dragState.pointerId) return;
+    const dx = event.clientX - dragState.startX;
+    const dy = event.clientY - dragState.startY;
+    if (!dragState.moved && Math.hypot(dx, dy) < 6) return;
+    dragState.moved = true;
+    root.classList.add("is-dragging");
+    applyPosition(dragState.originLeft + dx, dragState.originTop + dy);
+  });
+
+  function endDrag(event) {
+    if (!dragState || event.pointerId !== dragState.pointerId) return;
+    if (dragState.moved) {
+      suppressClick = true;
+      const rect = root.getBoundingClientRect();
+      const pos = applyPosition(rect.left, rect.top);
+      try { localStorage.setItem(POS_KEY, JSON.stringify(pos)); } catch {}
+    }
+    root.classList.remove("is-dragging");
+    trigger.releasePointerCapture?.(event.pointerId);
+    dragState = null;
+  }
+
+  trigger.addEventListener("pointerup", endDrag);
+  trigger.addEventListener("pointercancel", endDrag);
+
+  window.addEventListener("resize", () => {
+    if (!root.style.left) return;
+    applyPosition(parseFloat(root.style.left) || 0, parseFloat(root.style.top) || 0);
+  });
+
+  trigger.addEventListener("click", () => {
+    if (suppressClick) {
+      suppressClick = false;
+      return;
+    }
+    setOpen(panel.hidden);
+  });
   closeButton.addEventListener("click", () => setOpen(false));
   form.addEventListener("submit", (event) => {
     event.preventDefault();
