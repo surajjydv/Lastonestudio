@@ -206,7 +206,7 @@ BEGIN
   ] LOOP
     EXECUTE format('ALTER TABLE public.%I ENABLE ROW LEVEL SECURITY', table_name);
     EXECUTE format('REVOKE ALL ON TABLE public.%I FROM %s', table_name, grantees);
-    IF table_name NOT IN ('sessions', 'platform_settings', 'google_oauth_states') THEN
+    IF table_name NOT IN ('sessions', 'platform_settings', 'google_oauth_states', 'curriculum_content') THEN
       sequence_name := pg_get_serial_sequence(format('public.%I', table_name), 'id');
       IF sequence_name IS NOT NULL THEN
         EXECUTE format('REVOKE ALL ON SEQUENCE %s FROM %s', sequence_name, grantees);

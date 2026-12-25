@@ -1052,13 +1052,15 @@ body.home-marketplace .contact-start .submit-button {
   }
   body.home-marketplace .hero-actions {
     display: grid;
-    grid-template-columns: 1fr;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 8px;
     align-items: stretch;
     margin-top: 24px;
   }
   body.home-marketplace .cta-primary,
   body.home-marketplace .cta-secondary {
     width: 100%;
+    min-width: 0;
   }
   body.home-marketplace .pr-command-card {
     padding: 19px;

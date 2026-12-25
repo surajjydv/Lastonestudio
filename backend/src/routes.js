@@ -2047,6 +2047,8 @@ export async function handleApiRequest(req, res, db, url, mailer) {
         updatedAt: now,
         curriculum: validation.curriculum
       });
+    }
+
     // --- OWNER MANAGEMENT ---
     if (method === "GET" && pathname === "/api/admin/catalog") {
       if (!requireRole(user, ["OWNER"], res)) return;
