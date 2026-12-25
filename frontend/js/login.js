@@ -61,24 +61,23 @@ function configureSingleAuthPanel(container, account = null) {
   registerCard.classList.add("portal-card");
   registerCard.querySelector(".muted-note")?.removeAttribute("style");
 
-  const tabs = document.createElement("div");
-  tabs.className = "auth-mode-tabs";
-  tabs.setAttribute("role", "tablist");
-  tabs.setAttribute("aria-label", "Account access options");
-  tabs.innerHTML = `
-    <button type="button" role="tab" id="auth-sign-in-tab" aria-selected="true" aria-controls="auth-sign-in-panel">Sign in</button>
-    <button type="button" role="tab" id="auth-create-account-tab" aria-selected="false" aria-controls="auth-create-account-panel">Create account</button>
-  `;
-  panel.prepend(tabs);
-
   signInCard.id = "auth-sign-in-panel";
-  signInCard.setAttribute("role", "tabpanel");
   registerCard.id = "auth-create-account-panel";
-  registerCard.setAttribute("role", "tabpanel");
   registerCard.querySelector(".muted-note").textContent =
     "Create a client or learner account to continue.";
 
+  const toCreateWrap = document.createElement("p");
+  toCreateWrap.className = "auth-mode-switch";
+  toCreateWrap.innerHTML = `New to Last One Studio? <button type="button" id="auth-show-create-btn">Create account</button>`;
+  signInCard.append(toCreateWrap);
+
+  const toSignInWrap = document.createElement("p");
+  toSignInWrap.className = "auth-mode-switch";
+  toSignInWrap.innerHTML = `Already have an account? <button type="button" id="auth-show-signin-btn">Sign in</button>`;
+  registerCard.append(toSignInWrap);
+
   const googleButton = panel.querySelector("#google-sign-in-btn");
+  const loginForm = signInCard.querySelector("#portal-login-form");
   googleButton.classList.add("auth-google-button");
   googleButton.insertAdjacentHTML("afterbegin", `
     <svg aria-hidden="true" focusable="false" viewBox="0 0 48 48">
@@ -88,6 +87,27 @@ function configureSingleAuthPanel(container, account = null) {
       <path fill="#EA4335" d="M24 9.5c3.2 0 6 1.1 8.2 3.2l6.2-6.2C34.8 3.1 29.9 1 24 1 15.5 1 8.2 5.7 4.6 12.9l7.2 5.5c1.7-5.1 6.5-8.9 12.2-8.9z"/>
     </svg>
   `);
+  if (loginForm) {
+    const divider = document.createElement("div");
+    divider.className = "auth-divider";
+    divider.innerHTML = `<span>or</span>`;
+    const emailToggleBtn = document.createElement("button");
+    emailToggleBtn.type = "button";
+    emailToggleBtn.id = "auth-email-toggle-btn";
+    emailToggleBtn.className = "auth-email-toggle-btn";
+    emailToggleBtn.textContent = "Continue with email";
+    emailToggleBtn.setAttribute("aria-expanded", "false");
+    emailToggleBtn.setAttribute("aria-controls", "portal-login-form");
+    loginForm.hidden = true;
+    loginForm.before(googleButton, divider, emailToggleBtn);
+    emailToggleBtn.addEventListener("click", () => {
+      loginForm.hidden = false;
+      emailToggleBtn.setAttribute("aria-expanded", "true");
+      emailToggleBtn.hidden = true;
+      divider.innerHTML = `<span>Continue with email</span>`;
+      loginForm.querySelector("#login-email")?.focus();
+    });
+  }
 
   const accountNote = account ? document.createElement("div") : null;
   if (accountNote) {
@@ -96,22 +116,18 @@ function configureSingleAuthPanel(container, account = null) {
       <span>Currently signed in as <strong>${esc(account.name)}</strong> (${esc(account.email)})</span>
       <button type="button" class="btn-outline-dark" id="auth-switch-sign-out">Sign out</button>
     `;
-    panel.insertBefore(accountNote, tabs);
+    panel.prepend(accountNote);
     bindSignOut(accountNote.querySelector("#auth-switch-sign-out"));
   }
 
-  const signInTab = tabs.querySelector("#auth-sign-in-tab");
-  const createAccountTab = tabs.querySelector("#auth-create-account-tab");
   function setMode(mode) {
     const showSignIn = mode === "sign-in";
     signInCard.hidden = !showSignIn;
     registerCard.hidden = showSignIn;
-    signInTab.setAttribute("aria-selected", String(showSignIn));
-    createAccountTab.setAttribute("aria-selected", String(!showSignIn));
   }
 
-  signInTab.addEventListener("click", () => setMode("sign-in"));
-  createAccountTab.addEventListener("click", () => setMode("create-account"));
+  toCreateWrap.querySelector("#auth-show-create-btn")?.addEventListener("click", () => setMode("create-account"));
+  toSignInWrap.querySelector("#auth-show-signin-btn")?.addEventListener("click", () => setMode("sign-in"));
   setMode("sign-in");
 }
 

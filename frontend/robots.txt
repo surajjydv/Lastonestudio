@@ -1,0 +1,13 @@
+User-agent: *
+Allow: /
+Disallow: /admin
+Disallow: /api/
+Disallow: /client-portal.html
+Disallow: /student-portal.html
+Disallow: /studio-pm.html
+Disallow: /forgot-password.html
+Disallow: /reset-password.html
+Disallow: /new-password.html
+
+Sitemap: https://lastonestudio.vercel.app/sitemap.xml
+# LLMs: https://lastonestudio.vercel.app/llms.txt

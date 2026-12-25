@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">
+  <url><loc>https://lastonestudio.vercel.app/</loc><priority>1.0</priority></url>
+  <url><loc>https://lastonestudio.vercel.app/services.html</loc><priority>0.9</priority></url>
+  <url><loc>https://lastonestudio.vercel.app/packages.html</loc><priority>0.9</priority></url>
+  <url><loc>https://lastonestudio.vercel.app/political-campaign-run.html</loc><priority>0.9</priority></url>
+  <url><loc>https://lastonestudio.vercel.app/portfolio.html</loc><priority>0.8</priority></url>
+  <url><loc>https://lastonestudio.vercel.app/about.html</loc><priority>0.8</priority></url>
+  <url><loc>https://lastonestudio.vercel.app/academy.html</loc><priority>0.8</priority></url>
+  <url><loc>https://lastonestudio.vercel.app/internships.html</loc><priority>0.8</priority></url>
+  <url><loc>https://lastonestudio.vercel.app/faq.html</loc><priority>0.8</priority></url>
+  <url><loc>https://lastonestudio.vercel.app/start-project.html</loc><priority>0.8</priority></url>
+  <url><loc>https://lastonestudio.vercel.app/film-production.html</loc><priority>0.7</priority></url>
+  <url><loc>https://lastonestudio.vercel.app/commercial-production.html</loc><priority>0.7</priority></url>
+  <url><loc>https://lastonestudio.vercel.app/photography-videography.html</loc><priority>0.7</priority></url>
+  <url><loc>https://lastonestudio.vercel.app/post-production.html</loc><priority>0.7</priority></url>
+  <url><loc>https://lastonestudio.vercel.app/digital-creative.html</loc><priority>0.7</priority></url>
+</urlset>

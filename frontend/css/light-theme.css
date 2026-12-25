@@ -2711,3 +2711,28 @@ body .cert-preview-gate {
   border: 1px solid rgb(255 255 255 / 72%) !important;
   box-shadow: 0 10px 32px rgb(15 23 42 / 6%), inset 0 1px 0 rgb(255 255 255 / 80%) !important;
 }
+
+/* Remove white card backgrounds across all auth pages (login, forgot, reset, new password) */
+body.auth-only-page .auth-only-shell .auth-panel-single,
+body.auth-only-page .auth-only-shell .portal-card,
+body.auth-only-page .auth-only-shell .reset-step-card,
+body.auth-only-page .auth-only-shell #email-verification-panel,
+body.auth-only-page .auth-only-shell #signed-in-mount > .portal-card {
+  background: transparent !important;
+  backdrop-filter: none !important;
+  -webkit-backdrop-filter: none !important;
+  border: 0 !important;
+  box-shadow: none !important;
+  border-radius: 0 !important;
+  padding: 0 !important;
+}
+
+body.auth-only-page .auth-only-shell .auth-google-button {
+  background: transparent !important;
+  border-color: #cbd5e1 !important;
+}
+
+body.auth-only-page .auth-only-shell .auth-google-button:hover {
+  background: rgb(15 23 42 / 4%) !important;
+  border-color: #94a3b8 !important;
+}

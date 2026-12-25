@@ -1,0 +1,30 @@
+# Last One Studio
+
+> 360-degree digital PR, advertising, political campaign support, creative media production, and learning academy in India.
+
+Developed by Suraj and Deepesh Sharma.
+
+## Overview
+
+Last One Studio brings commercial media production, brand and political campaign execution, paid advertising, creative courses, and supervised studio internships under one platform.
+
+## Key Pages
+
+- [Home](https://lastonestudio.vercel.app/): Overview of studio practices, compliance notes, project brief form, and academy pathway.
+- [Our Services](https://lastonestudio.vercel.app/services.html): Complete service catalog across PR, campaigns, ads, video production, editing, photography, and creative media.
+- [Packages & Pricing](https://lastonestudio.vercel.app/packages.html): Pre-built packages and custom package builder with transparent starting rates.
+- [Political Campaigns](https://lastonestudio.vercel.app/political-campaign-run.html): Compliant political PR, leader branding, creatives, and paid media coordination.
+- [Portfolio](https://lastonestudio.vercel.app/portfolio.html): Concept work and studio case studies.
+- [Academy](https://lastonestudio.vercel.app/academy.html): 24 online and hybrid courses across filmmaking, post-production, photography, design, and digital marketing.
+- [Internships](https://lastonestudio.vercel.app/internships.html): 12 direct supervised internship tracks with screening assessments and certificates.
+- [FAQ](https://lastonestudio.vercel.app/faq.html): Common questions about pricing, ad spend, compliance, revisions, and internships.
+- [Start a Project](https://lastonestudio.vercel.app/start-project.html): Full multi-service project brief and quotation request form.
+
+## Contact
+
+- Email: lastnestudiobusiness@gmail.com
+- Instagram: https://instagram.com/last0nestudio
+
+## Credits
+
+- Developed by: Suraj and Deepesh Sharma
