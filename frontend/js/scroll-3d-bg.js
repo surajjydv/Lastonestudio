@@ -3,7 +3,7 @@
    True 3D perspective rotating orbs + depth ribbon blurred for calm luxury motion.
    ===================================================================== */
 (() => {
-  if (!document.body.classList.contains("home-marketplace")) return;
+  if (document.getElementById("studio-scroll-3d-bg")) return;
   if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
 
   const canvas = document.createElement("canvas");

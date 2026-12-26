@@ -103,7 +103,7 @@ function quickHelpReply(question, publicContext, language) {
   }
 
   // Pricing / Packages / Builder / Revisions / Payment
-  if (/(?:\b(?:price|pricing|cost|rate|budget|quote|quotation|package|plan|bundle|combo|builder|revision|payment|pay|upi|kitna|kitne|daam|dam|paise|paisa|kharcha)\b|कीमत|दाम|प्राइस|बजट|रेट|पैकेज|कोट|रिवीज़न|पेमेंट|पैसा|खर्च)/i.test(normalized)) {
+  if (/(?:\b(?:prices?|pricings?|costs?|rates?|charges?|fees?|how much|rupees?|inr|rs|retainers?|budget|quotes?|quotations?|packages?|plans?|bundles?|combos?|builder|revisions?|payments?|pay|upi|kitna|kitne|daam|dam|bhav|paise|paisa|kharcha)\b|कीमत|दाम|प्राइस|बजट|रेट|पैकेज|कोट|रिवीज़न|पेमेंट|पैसा|खर्च|कितना|कितने)/i.test(normalized)) {
     const plans = (publicContext.packages || [])
       .flatMap((servicePackage) => servicePackage.plans || [])
       .filter((plan) => plan.name && plan.price)
@@ -115,8 +115,15 @@ function quickHelpReply(question, publicContext, language) {
       : `Current starting prices (INR):\n• Reels Editing: ₹999/video | 12 Reels: ₹9,999\n• YouTube Editing: ₹2,999/video\n• Ads Management: ₹4,999/month (ad spend separate)\n• Photography: ₹4,999 | Half-Day Shoot: ₹7,999 | Full-Day: ₹13,999\n• Ad Production: ₹14,999 | Social Media: ₹9,999/month\n• PR / Brand Campaign: ₹19,999/month | Political Campaign: ₹24,999/month${planList}\nUse the Package Builder on index.html or see packages.html; final quotes are confirmed after reviewing your brief.`;
   }
 
+  // Certificates
+  if (/(?:\b(?:certificates?|cert|credential|verify|verification|download certificate)\b|सर्टिफिकेट|प्रमाण.?पत्र|सर्टिफिकेट डाउनलोड)/i.test(normalized)) {
+    return hindi
+      ? "आप internships.html#certificate-section पर जाकर बिना लॉग-इन के Sample Preview सर्टिफिकेट देख सकते हैं। ऑफिशियल वेरिफाइड सर्टिफिकेट (Unique ID के साथ HD PNG / Print PDF) अनलॉक करने के लिए साइन-इन करें और किसी भी ट्रैक का Quiz 67%+ स्कोर से पास करें (या सिलेक्टेड इंटर्नशिप स्टेटस प्राप्त करें)।"
+      : "You can view the watermarked Sample Preview certificate without logging in at internships.html#certificate-section. To unlock and download your official verified certificate (HD PNG / Print PDF with a unique ID), sign in and pass any track’s practical quiz (67%+) or hold a selected internship status.";
+  }
+
   // Courses / Academy / Free & Paid / Chapters / Quiz
-  if (/(?:\b(?:course|courses|academy|learn|class|training|study|free|muft|paid|fee|fees|chapter|quiz|certificate)\b|कोर्स|अकादमी|सीख|क्लास|प्रशिक्षण|पढ़ाई|मुफ़्त|फ्री|फीस|क्विज़)/i.test(normalized)) {
+  if (/(?:\b(?:courses?|academy|learn|learning|classes?|trainings?|study|free|muft|paid|fee|fees|chapters?|quiz|quizzes)\b|कोर्स|अकादमी|सीख|क्लास|प्रशिक्षण|पढ़ाई|मुफ़्त|फ्री|फीस|क्विज़)/i.test(normalized)) {
     const courses = (publicContext.courses || []).slice(0, 5).map((course) => {
       const access = course.access ? ` (${course.access})` : "";
       return `${course.title}${access}`;
@@ -159,11 +166,11 @@ function quickHelpReply(question, publicContext, language) {
       : "Open login.html to sign in, register (with email verification), or reset your password. Clients use client-portal.html and students/interns use student-portal.html.";
   }
 
-  // Contact / Team / Human
-  if (/(?:\b(?:contact|human|person|team|talk|call|phone|whatsapp|email|message|support)\b|संपर्क|टीम|फोन|कॉल|व्हाट्सएप|ईमेल|संदेश)/i.test(normalized)) {
+  // Contact / Team / Human / Email / Instagram
+  if (/(?:\b(?:contact|human|person|team|talk|call|phone|whatsapp|email|gmail|mail|instagram|insta|ig|social|dm|message|support)\b|संपर्क|टीम|फोन|कॉल|व्हाट्सएप|ईमेल|इंस्टाग्राम|इंस्टा|संदेश)/i.test(normalized)) {
     return hindi
-      ? "स्टूडियो टीम से सीधे जुड़ने के लिए index.html#contact पर Quick Campaign फॉर्म भरें, या पूरा प्रोजेक्ट ब्रीफ start-project.html पर भेजें।"
-      : "Contact the studio at index.html#contact or send a full project enquiry at start-project.html / service-enquiry.html.";
+      ? "स्टूडियो टीम से सीधे जुड़ें:\n• Email: lastnestudiobusiness@gmail.com\n• Instagram: @last0nestudio\n• Quick Brief: index.html#contact\n• पूरा प्रोजेक्ट फॉर्म: start-project.html"
+      : "Reach the Last One Studio team directly:\n• Email: lastnestudiobusiness@gmail.com\n• Instagram: @last0nestudio\n• Quick Brief: index.html#contact\n• Full Project Form: start-project.html";
   }
 
   // General Services

@@ -507,3 +507,18 @@ portfolioFilters.forEach((button) => {
     });
   });
 });
+
+// Auto-load interactive iOS Liquid Glass effect site-wide
+if (!document.querySelector('script[src="js/liquid-glass.js"]')) {
+  const lgScript = document.createElement("script");
+  lgScript.src = "js/liquid-glass.js";
+  lgScript.defer = true;
+  document.body.appendChild(lgScript);
+}
+// Auto-load blurred 3D scroll background site-wide (100% homepage match)
+if (!document.querySelector('script[src="js/scroll-3d-bg.js"]')) {
+  const bgScript = document.createElement("script");
+  bgScript.src = "js/scroll-3d-bg.js";
+  bgScript.defer = true;
+  document.body.appendChild(bgScript);
+}
