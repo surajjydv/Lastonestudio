@@ -97,15 +97,164 @@ function configureSingleAuthPanel(container, account = null) {
     emailToggleBtn.className = "auth-email-toggle-btn";
     emailToggleBtn.textContent = "Continue with email";
     emailToggleBtn.setAttribute("aria-expanded", "false");
-    emailToggleBtn.setAttribute("aria-controls", "portal-login-form");
+    emailToggleBtn.setAttribute("aria-controls", "otp-login-panel");
+
+    const otpPanel = document.createElement("div");
+    otpPanel.id = "otp-login-panel";
+    otpPanel.className = "otp-login-panel";
+    otpPanel.hidden = true;
+    otpPanel.innerHTML = `
+      <form class="portal-form" id="otp-request-form">
+        <div class="portal-field">
+          <label for="otp-login-email">Email</label>
+          <input id="otp-login-email" name="email" type="email" autocomplete="email" placeholder="you@example.com" required />
+        </div>
+        <div class="portal-field">
+          <label for="otp-login-role">Account type (for new users)</label>
+          <select id="otp-login-role" name="role">
+            <option value="STUDENT" ${defaultRole === "STUDENT" ? "selected" : ""}>Student / Learner</option>
+            <option value="CLIENT" ${defaultRole === "CLIENT" ? "selected" : ""}>Client / Brand</option>
+          </select>
+        </div>
+        <button class="btn-dark" type="submit">Send sign-in code</button>
+      </form>
+      <form class="portal-form" id="otp-verify-form" hidden>
+        <div class="portal-field">
+          <label for="otp-verify-email">Email</label>
+          <input id="otp-verify-email" name="email" type="email" readonly />
+        </div>
+        <div class="portal-field">
+          <label for="otp-verify-code">6-digit sign-in code</label>
+          <input id="otp-verify-code" name="code" inputmode="numeric" pattern="[0-9]{6}" maxlength="6" autocomplete="one-time-code" placeholder="000000" required />
+        </div>
+        <button class="btn-dark" type="submit">Verify &amp; sign in</button>
+        <div class="otp-login-actions">
+          <button type="button" id="otp-resend-btn">Resend code</button>
+          <button type="button" id="otp-change-email-btn">Change email</button>
+        </div>
+      </form>
+      <p class="reset-status" id="otp-login-status" role="status" aria-live="polite" hidden></p>
+      <button type="button" class="auth-password-fallback-btn" id="auth-password-fallback-btn">Sign in with password instead</button>
+    `;
+
     loginForm.hidden = true;
-    loginForm.before(googleButton, divider, emailToggleBtn);
+    loginForm.before(googleButton, divider, emailToggleBtn, otpPanel);
+
+    const otpReqForm = otpPanel.querySelector("#otp-request-form");
+    const otpVerifyForm = otpPanel.querySelector("#otp-verify-form");
+    const otpStatus = otpPanel.querySelector("#otp-login-status");
+    const otpEmailInput = otpPanel.querySelector("#otp-login-email");
+    const otpRoleSelect = otpPanel.querySelector("#otp-login-role");
+    const otpVerifyEmail = otpPanel.querySelector("#otp-verify-email");
+    const otpCodeInput = otpPanel.querySelector("#otp-verify-code");
+    const otpResendBtn = otpPanel.querySelector("#otp-resend-btn");
+    const otpChangeBtn = otpPanel.querySelector("#otp-change-email-btn");
+    const pwdToggleBtn = otpPanel.querySelector("#auth-password-fallback-btn");
+
+    function setOtpStatus(message, isError = false) {
+      otpStatus.hidden = false;
+      otpStatus.classList.toggle("is-error", isError);
+      otpStatus.classList.toggle("is-success", !isError);
+      otpStatus.textContent = message;
+    }
+
     emailToggleBtn.addEventListener("click", () => {
-      loginForm.hidden = false;
+      otpPanel.hidden = false;
+      loginForm.hidden = true;
       emailToggleBtn.setAttribute("aria-expanded", "true");
       emailToggleBtn.hidden = true;
-      divider.innerHTML = `<span>Continue with email</span>`;
-      loginForm.querySelector("#login-email")?.focus();
+      divider.innerHTML = `<span>Continue with email OTP</span>`;
+      otpEmailInput.focus();
+    });
+
+    otpReqForm.addEventListener("submit", async (e) => {
+      e.preventDefault();
+      const email = String(otpEmailInput.value || "").trim().toLowerCase();
+      const role = otpRoleSelect.value === "CLIENT" ? "CLIENT" : "STUDENT";
+      const btn = otpReqForm.querySelector('button[type="submit"]');
+      if (btn) btn.disabled = true;
+      try {
+        await api("/api/auth/otp/request", {
+          method: "POST",
+          body: JSON.stringify({ email, role })
+        });
+        otpVerifyEmail.value = email;
+        otpReqForm.hidden = true;
+        otpVerifyForm.hidden = false;
+        setOtpStatus("A 6-digit sign-in code has been emailed. Check your inbox (and spam).");
+        otpCodeInput.focus();
+      } catch (err) {
+        setOtpStatus(err.message || "Unable to send sign-in code.", true);
+      } finally {
+        if (btn) btn.disabled = false;
+      }
+    });
+
+    otpVerifyForm.addEventListener("submit", async (e) => {
+      e.preventDefault();
+      const email = String(otpVerifyEmail.value || "").trim().toLowerCase();
+      const code = String(otpCodeInput.value || "").trim();
+      const btn = otpVerifyForm.querySelector('button[type="submit"]');
+      if (!/^\d{6}$/.test(code)) {
+        setOtpStatus("Enter the 6-digit numeric code.", true);
+        otpCodeInput.focus();
+        return;
+      }
+      if (btn) btn.disabled = true;
+      try {
+        const res = await api("/api/auth/otp/verify", {
+          method: "POST",
+          body: JSON.stringify({ email, code })
+        });
+        currentUser = res.user;
+        showToast(`Welcome, ${res.user.name}.`);
+        render(true);
+      } catch (err) {
+        setOtpStatus(err.message || "Sign-in code is invalid or expired.", true);
+        if (btn) btn.disabled = false;
+      }
+    });
+
+    otpResendBtn.addEventListener("click", async () => {
+      const email = String(otpVerifyEmail.value || "").trim().toLowerCase();
+      const role = otpRoleSelect.value === "CLIENT" ? "CLIENT" : "STUDENT";
+      if (!email) return;
+      otpResendBtn.disabled = true;
+      try {
+        await api("/api/auth/otp/request", {
+          method: "POST",
+          body: JSON.stringify({ email, role })
+        });
+        setOtpStatus("A fresh sign-in code has been sent.");
+      } catch (err) {
+        setOtpStatus(err.message || "Unable to resend code right now.", true);
+      } finally {
+        window.setTimeout(() => { otpResendBtn.disabled = false; }, 15000);
+      }
+    });
+
+    otpChangeBtn.addEventListener("click", () => {
+      otpVerifyForm.hidden = true;
+      otpReqForm.hidden = false;
+      otpCodeInput.value = "";
+      otpStatus.hidden = true;
+      otpEmailInput.focus();
+    });
+
+    pwdToggleBtn.addEventListener("click", () => {
+      const showingPassword = !loginForm.hidden;
+      loginForm.hidden = showingPassword;
+      otpReqForm.hidden = !showingPassword;
+      otpVerifyForm.hidden = true;
+      otpStatus.hidden = true;
+      pwdToggleBtn.textContent = showingPassword
+        ? "Sign in with password instead"
+        : "Use email OTP code instead";
+      divider.innerHTML = showingPassword
+        ? `<span>Continue with email OTP</span>`
+        : `<span>Sign in with password</span>`;
+      if (!showingPassword) loginForm.querySelector("#login-email")?.focus();
+      else otpEmailInput.focus();
     });
   }
 

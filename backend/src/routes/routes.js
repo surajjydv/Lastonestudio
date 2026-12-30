@@ -150,6 +150,8 @@ let pruneBucketsAt = 0;
 function checkRateLimit(req, pathname) {
   const isSensitive =
     pathname === "/api/auth/login" ||
+    pathname === "/api/auth/otp/request" ||
+    pathname === "/api/auth/otp/verify" ||
     pathname === "/api/auth/register" ||
     pathname === "/api/auth/verify-email" ||
     pathname === "/api/auth/password-reset/request" ||
@@ -608,6 +610,84 @@ export async function handleApiRequest(req, res, db, url, mailer) {
       if (verified.conflict) return json(res, 409, { error: "An account with this email already exists." });
       return json(res, 201, { user: formatUserRow(verified.user) }, {
         "Set-Cookie": sessionCookieHeader(verified.session.token)
+      });
+    }
+
+    if (method === "POST" && pathname === "/api/auth/otp/request") {
+      const body = await readJsonBody(req);
+      const email = String(body.email || "").trim().toLowerCase();
+      const requestedRole = String(body.role || "STUDENT").toUpperCase();
+      const role = requestedRole === "CLIENT" ? "CLIENT" : "STUDENT";
+      if (!isValidEmail(email) || !accountEnabled(email)) {
+        return json(res, 400, { error: "Enter a valid email address." });
+      }
+
+      const existing = await db.prepare("SELECT id, role FROM users WHERE email = ?").get(email);
+      if (existing && !["CLIENT", "STUDENT"].includes(existing.role)) {
+        return json(res, 403, { error: "Use password sign-in for staff accounts." });
+      }
+
+      let result;
+      try {
+        result = await sendEmailOtp(db, mailer, {
+          email,
+          purpose: "login",
+          payload: { role: existing ? existing.role : role }
+        });
+      } catch (error) {
+        console.error("OTP sign-in email failed", error);
+        return json(res, 503, { error: "Unable to send sign-in code right now." });
+      }
+      if (result.limited) {
+        return json(res, 429, { error: "Too many sign-in codes requested. Try again later." });
+      }
+      return json(res, 200, { ok: true, email });
+    }
+
+    if (method === "POST" && pathname === "/api/auth/otp/verify") {
+      const body = await readJsonBody(req);
+      const email = String(body.email || "").trim().toLowerCase();
+      const code = String(body.code || "").trim();
+      if (!isValidEmail(email) || !/^\d{6}$/.test(code)) {
+        return json(res, 400, { error: "Enter a valid email and 6-digit code." });
+      }
+
+      const result = await withTransaction(db, async () => {
+        const otp = await verifyEmailOtp(db, { email, purpose: "login", code });
+        if (!otp) return { invalid: true };
+
+        const lock = db.isPostgres ? " FOR UPDATE" : "";
+        let account = await db.prepare("SELECT * FROM users WHERE email = ?" + lock).get(email);
+        if (account && !["CLIENT", "STUDENT"].includes(account.role)) {
+          return { forbidden: true };
+        }
+        if (account) {
+          await db.prepare("UPDATE users SET email_verified = TRUE WHERE id = ?").run(account.id);
+        } else {
+          const payload = JSON.parse(otp.payload_json || "{}");
+          const role = payload.role === "CLIENT" ? "CLIENT" : "STUDENT";
+          const now = new Date().toISOString();
+          const inserted = await db.prepare(
+            `INSERT INTO users (name, email, password_hash, role, skills_json, availability_hours, portfolio_url, email_verified, created_at)
+             VALUES (?, ?, NULL, ?, '[]', ?, '', TRUE, ?)`
+          ).run(
+            email.split("@")[0].slice(0, 120),
+            email,
+            role,
+            role === "CLIENT" ? 0 : 20,
+            now
+          );
+          account = await db.prepare("SELECT * FROM users WHERE id = ?").get(inserted.lastInsertRowid);
+        }
+        await invalidateRequestSession(db, req);
+        const session = await createSession(db, account.id);
+        return { account, session };
+      });
+
+      if (result.invalid) return json(res, 400, { error: "Sign-in code is invalid or expired." });
+      if (result.forbidden) return json(res, 403, { error: "Use password sign-in for staff accounts." });
+      return json(res, 200, { user: formatUserRow(result.account) }, {
+        "Set-Cookie": sessionCookieHeader(result.session.token)
       });
     }
 

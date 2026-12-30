@@ -698,6 +698,33 @@ test("Custom signup verification and password reset use one-time email codes", a
     method: "POST",
     body: { email: "otp@example.com", password: "NewPassword456" }
   })).status, 200);
+
+  // Passwordless OTP sign-in (existing user + new user + replay guard + staff guard)
+  const otpLoginReq = await req(baseUrl, "/api/auth/otp/request", {
+    method: "POST",
+    body: { email: "otp-login@example.com", role: "CLIENT" }
+  });
+  assert.equal(otpLoginReq.status, 200);
+  assert.ok(mailbox["otp-login@example.com"]);
+  assert.equal((await req(baseUrl, "/api/auth/otp/verify", {
+    method: "POST",
+    body: { email: "otp-login@example.com", code: "000000" }
+  })).status, 400);
+  const otpLoginOk = await req(baseUrl, "/api/auth/otp/verify", {
+    method: "POST",
+    body: { email: "otp-login@example.com", code: mailbox["otp-login@example.com"] }
+  });
+  assert.equal(otpLoginOk.status, 200);
+  assert.equal(otpLoginOk.json.user.role, "CLIENT");
+  assert.ok(otpLoginOk.cookie);
+  assert.equal((await req(baseUrl, "/api/auth/otp/verify", {
+    method: "POST",
+    body: { email: "otp-login@example.com", code: mailbox["otp-login@example.com"] }
+  })).status, 400);
+  assert.equal((await req(baseUrl, "/api/auth/otp/request", {
+    method: "POST",
+    body: { email: "admin@lastonestudio.demo" }
+  })).status, 403);
 });
 
 test("Google sign-in clearly reports when OAuth credentials are not configured", async (t) => {

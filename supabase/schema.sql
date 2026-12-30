@@ -143,7 +143,7 @@ CREATE TABLE IF NOT EXISTS platform_settings (
 CREATE TABLE IF NOT EXISTS email_otps (
   id SERIAL PRIMARY KEY,
   email TEXT NOT NULL,
-  purpose TEXT NOT NULL CHECK (purpose IN ('register','password_reset')),
+  purpose TEXT NOT NULL CHECK (purpose IN ('register','password_reset','login')),
   code_hash TEXT NOT NULL,
   payload_json TEXT NOT NULL DEFAULT '{}',
   attempts INTEGER NOT NULL DEFAULT 0,
@@ -151,6 +151,8 @@ CREATE TABLE IF NOT EXISTS email_otps (
   consumed_at TEXT,
   created_at TEXT NOT NULL
 );
+ALTER TABLE email_otps DROP CONSTRAINT IF EXISTS email_otps_purpose_check;
+ALTER TABLE email_otps ADD CONSTRAINT email_otps_purpose_check CHECK (purpose IN ('register','password_reset','login'));
 CREATE INDEX IF NOT EXISTS email_otps_email_purpose_idx ON email_otps(email, purpose, created_at DESC);
 
 CREATE TABLE IF NOT EXISTS google_oauth_states (

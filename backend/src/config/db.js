@@ -235,7 +235,7 @@ export async function initDatabase(dbPath = getDefaultDbPath()) {
     CREATE TABLE IF NOT EXISTS email_otps (
       id INTEGER PRIMARY KEY AUTOINCREMENT,
       email TEXT NOT NULL,
-      purpose TEXT NOT NULL CHECK (purpose IN ('register','password_reset')),
+      purpose TEXT NOT NULL CHECK (purpose IN ('register','password_reset','login')),
       code_hash TEXT NOT NULL,
       payload_json TEXT NOT NULL DEFAULT '{}',
       attempts INTEGER NOT NULL DEFAULT 0,
@@ -314,6 +314,30 @@ async function migrateExistingSchema(db) {
   if (!userCols.some((c) => c.name === "google_sub")) {
     db.exec("ALTER TABLE users ADD COLUMN google_sub TEXT;");
     db.exec("CREATE UNIQUE INDEX IF NOT EXISTS users_google_sub_idx ON users(google_sub);");
+  }
+
+  const otpTable = db.prepare("SELECT sql FROM sqlite_master WHERE type = 'table' AND name = 'email_otps'").get();
+  if (otpTable?.sql && !otpTable.sql.includes("'login'")) {
+    withSqliteTransaction(db, () => {
+      db.exec(`
+        CREATE TABLE email_otps_migrated (
+          id INTEGER PRIMARY KEY AUTOINCREMENT,
+          email TEXT NOT NULL,
+          purpose TEXT NOT NULL CHECK (purpose IN ('register','password_reset','login')),
+          code_hash TEXT NOT NULL,
+          payload_json TEXT NOT NULL DEFAULT '{}',
+          attempts INTEGER NOT NULL DEFAULT 0,
+          expires_at TEXT NOT NULL,
+          consumed_at TEXT,
+          created_at TEXT NOT NULL
+        );
+        INSERT INTO email_otps_migrated (id, email, purpose, code_hash, payload_json, attempts, expires_at, consumed_at, created_at)
+        SELECT id, email, purpose, code_hash, payload_json, attempts, expires_at, consumed_at, created_at FROM email_otps;
+        DROP TABLE email_otps;
+        ALTER TABLE email_otps_migrated RENAME TO email_otps;
+        CREATE INDEX IF NOT EXISTS email_otps_email_purpose_idx ON email_otps(email, purpose, created_at DESC);
+      `);
+    });
   }
 
   const projectCols = db.prepare("PRAGMA table_info(projects)").all();

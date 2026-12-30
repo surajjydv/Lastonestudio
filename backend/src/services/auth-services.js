@@ -39,10 +39,16 @@ export async function sendEmailOtp(db, mailer, { email, purpose, payload = {} })
   if (!inserted) return { limited: true };
 
   try {
+    const subject = purpose === "register"
+      ? "Verify your LAST ONE STUDIO account"
+      : purpose === "login"
+        ? "Your LAST ONE STUDIO sign-in code"
+        : "Reset your LAST ONE STUDIO password";
+    const actionLabel = purpose === "login" ? "sign-in code" : "verification code";
     await mailer({
       to: email,
-      subject: purpose === "register" ? "Verify your LAST ONE STUDIO account" : "Reset your LAST ONE STUDIO password",
-      text: `Your verification code is ${code}. It expires in 10 minutes. If you did not request this, you can ignore this email.`
+      subject,
+      text: `Your ${actionLabel} is ${code}. It expires in 10 minutes. If you did not request this, you can ignore this email.`
     });
   } catch (error) {
     await db.prepare("DELETE FROM email_otps WHERE id = ?").run(inserted.lastInsertRowid);

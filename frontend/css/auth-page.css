@@ -278,8 +278,43 @@
 }
 
 .auth-only-shell .auth-email-toggle-btn[hidden],
+.auth-only-shell #otp-login-panel[hidden],
 .auth-only-shell #portal-login-form[hidden] {
   display: none;
+}
+
+.otp-login-panel {
+  display: grid;
+  gap: 10px;
+}
+
+.otp-login-actions {
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.otp-login-actions button,
+.auth-password-fallback-btn {
+  padding: 4px 0;
+  border: 0;
+  background: transparent;
+  color: #64748b;
+  font-size: 11.5px;
+  font-weight: 600;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+  cursor: pointer;
+}
+
+.otp-login-actions button:hover,
+.auth-password-fallback-btn:hover {
+  color: #0f172a;
+}
+
+.auth-password-fallback-btn {
+  width: fit-content;
+  margin-inline: auto;
 }
 
 .auth-only-shell #forgot-password-btn {
