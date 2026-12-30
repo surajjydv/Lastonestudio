@@ -205,7 +205,7 @@ body.home-marketplace .btn-dark,
 body.home-marketplace .btn-outline-dark,
 body.home-marketplace .home-service-links a,
 body.home-marketplace .footer-project-link {
-  border-radius: 8px !important;
+  border-radius: 999px !important;
 }
 body.home-marketplace .home-service-links a {
   justify-content: center !important;
