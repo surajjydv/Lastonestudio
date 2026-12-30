@@ -1158,8 +1158,11 @@ export async function handleApiRequest(req, res, db, url, mailer) {
           "Brief:",
           description
         ].join("\n");
-        mailSender({ to: notifyTo, subject: `New Enquiry (${refCode}) — ${projectType}`, text: emailText })
-          .catch((err) => console.error("Enquiry email notification failed:", err?.message || err));
+        try {
+          await mailSender({ to: notifyTo, subject: `New Enquiry (${refCode}) — ${projectType}`, text: emailText });
+        } catch (err) {
+          console.error("Enquiry email notification failed:", err?.message || err);
+        }
       }
 
       return json(res, 201, {
