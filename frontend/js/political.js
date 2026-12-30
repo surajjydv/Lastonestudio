@@ -41,11 +41,10 @@
       if (!res.ok) throw new Error(data.error || `HTTP ${res.status}`);
 
       if (statusEl) {
-        statusEl.textContent = data.emailed
-          ? `Dhanyavaad! Query (${data.refCode}) save aur email ho gayi hai. Jaldi call back milega.`
-          : `Dhanyavaad! Query (${data.refCode}) hamare system me save ho gayi hai. Jaldi call back milega.`;
+        statusEl.textContent = `Dhanyavaad! Query (${data.refCode}) submit ho gayi hai. Redirect ho raha hai...`;
       }
       form.reset();
+      window.location.href = `thank-you.html?ref=${encodeURIComponent(data.refCode || "")}`;
     } catch {
       const text = [
         "Namaste Last One Studio Team,",
