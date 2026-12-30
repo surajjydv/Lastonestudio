@@ -23,7 +23,7 @@ import {
   SERVICE_ITEMS
 } from "../../../frontend/js/service-catalog.js";
 import { sendEmailOtp, verifyEmailOtp } from "../services/auth-services.js";
-import { isResendConfigured } from "../services/mailer.js";
+import { isResendConfigured, sendAuthEmail } from "../services/mailer.js";
 import { generateSupportChatReply } from "../services/support-chat.js";
 
 const rateBuckets = new Map();
@@ -1140,6 +1140,28 @@ export async function handleApiRequest(req, res, db, url, mailer) {
           now
         );
 
+      if (isResendConfigured()) {
+        const notifyTo = process.env.NOTIFY_EMAIL || "lastnestudiobusiness@gmail.com";
+        const mailSender = mailer?.sendAuthEmail || sendAuthEmail;
+        const emailText = [
+          `New Project Enquiry (${refCode})`,
+          `Name: ${fullName}`,
+          `Email: ${email}`,
+          `Phone: ${String(body.phone || "").trim() || "-"}`,
+          `Company: ${String(body.company || "").trim() || "-"}`,
+          `Project Type: ${projectType}`,
+          `Package: ${selectedPackage || "-"}`,
+          `Services: ${services.join(", ")}`,
+          `Budget: ${String(body.budget || "").trim() || "-"}`,
+          `Timeline: ${timeline}`,
+          "",
+          "Brief:",
+          description
+        ].join("\n");
+        mailSender({ to: notifyTo, subject: `New Enquiry (${refCode}) — ${projectType}`, text: emailText })
+          .catch((err) => console.error("Enquiry email notification failed:", err?.message || err));
+      }
+
       return json(res, 201, {
         enquiry: {
           id: Number(result.lastInsertRowid),
@@ -1148,6 +1170,72 @@ export async function handleApiRequest(req, res, db, url, mailer) {
           createdAt: now
         }
       });
+    }
+
+    // --- PUBLIC LEAD / POLITICAL ENQUIRY (NO LOGIN REQUIRED, SAVES TO DB & EMAILS OWNER VIA RESEND) ---
+    if (method === "POST" && pathname === "/api/public-enquiry") {
+      const body = await readJsonBody(req);
+      const fullName = String(body.fullName || "").trim();
+      const phone = String(body.phone || "").trim();
+      const city = String(body.city || "").trim();
+      const service = String(body.service || "Political Campaign").trim();
+      const message = String(body.message || "").trim();
+      const email = String(body.email || "").trim().toLowerCase();
+
+      if (!fullName || fullName.length > 120 || (!phone && !isValidEmail(email))) {
+        return json(res, 400, { error: "Please enter your name and mobile number (or valid email)." });
+      }
+
+      const refCode = `LEAD-${new Date().getFullYear()}-${crypto.randomBytes(4).toString("hex").toUpperCase()}`;
+      const now = new Date().toISOString();
+      const description = [city ? `City/District: ${city}` : "", message].filter(Boolean).join("\n") || "Callback requested.";
+      const storedEmail = isValidEmail(email) ? email : `lead-${refCode.toLowerCase()}@noemail.lastonestudio.com`;
+
+      await db
+        .prepare(
+          `INSERT INTO enquiries (ref_code, client_user_id, full_name, email, phone, company, project_type, services_json, selected_package, description, budget, timeline, references_json, status, created_at)
+           VALUES (?, NULL, ?, ?, ?, ?, ?, ?, '', ?, '', 'Flexible', '[]', 'ENQUIRY', ?)`
+        )
+        .run(
+          refCode,
+          fullName,
+          storedEmail,
+          phone,
+          city,
+          service,
+          JSON.stringify([service]),
+          description,
+          now
+        );
+
+      let emailed = false;
+      if (isResendConfigured()) {
+        const notifyTo = process.env.NOTIFY_EMAIL || "lastnestudiobusiness@gmail.com";
+        const mailSender = mailer?.sendAuthEmail || sendAuthEmail;
+        const emailText = [
+          `New Website Query (${refCode})`,
+          `Name: ${fullName}`,
+          `Mobile: ${phone || "-"}`,
+          `Email: ${email || "-"}`,
+          `City / District: ${city || "-"}`,
+          `Service: ${service}`,
+          "",
+          "Message:",
+          message || "-"
+        ].join("\n");
+        try {
+          await mailSender({
+            to: notifyTo,
+            subject: `New Query (${refCode}) — ${service} (${fullName})`,
+            text: emailText
+          });
+          emailed = true;
+        } catch (err) {
+          console.error("Public enquiry email notification failed:", err?.message || err);
+        }
+      }
+
+      return json(res, 201, { ok: true, refCode, emailed });
     }
 
     if (method === "GET" && pathname === "/api/client/enquiries") {

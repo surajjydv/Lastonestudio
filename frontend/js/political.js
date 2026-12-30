@@ -1,5 +1,4 @@
 (() => {
-  const FORMSUBMIT_ENDPOINT = "https://formsubmit.co/ajax/lastnestudiobusiness@gmail.com";
   const WHATSAPP_NUMBER = "918126881641";
 
   const form = document.getElementById("political-lead-form");
@@ -24,36 +23,30 @@
       submitBtn.disabled = true;
       submitBtn.textContent = "Bhej rahe hain...";
     }
-    if (statusEl) statusEl.textContent = "Aapki query team ko bheji ja rahi hai...";
+    if (statusEl) statusEl.textContent = "Aapki query save aur send ho rahi hai...";
 
     try {
-      const res = await fetch(FORMSUBMIT_ENDPOINT, {
+      const res = await fetch("/api/public-enquiry", {
         method: "POST",
-        headers: {
-          "Content-Type": "application/json",
-          Accept: "application/json"
-        },
-        credentials: "omit",
+        headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
-          _subject: `New Political Campaign Query — ${name} (${city})`,
-          _template: "table",
-          _captcha: "false",
-          Name: name,
-          Mobile: phone,
-          "Sheher / Jila": city,
-          Service: goal,
-          Message: message || "-"
+          fullName: name,
+          phone,
+          city,
+          service: goal,
+          message
         })
       });
-
-      if (!res.ok) throw new Error(`HTTP ${res.status}`);
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) throw new Error(data.error || `HTTP ${res.status}`);
 
       if (statusEl) {
-        statusEl.textContent = "Dhanyavaad! Aapki query Last One Studio team ko email ho gayi hai. Jaldi call back milega.";
+        statusEl.textContent = data.emailed
+          ? `Dhanyavaad! Query (${data.refCode}) save aur email ho gayi hai. Jaldi call back milega.`
+          : `Dhanyavaad! Query (${data.refCode}) hamare system me save ho gayi hai. Jaldi call back milega.`;
       }
       form.reset();
     } catch {
-      // Fallback: open WhatsApp with the pre-filled query so no lead is lost
       const text = [
         "Namaste Last One Studio Team,",
         `Naam: ${name}`,
@@ -63,7 +56,7 @@
         message ? `Message: ${message}` : ""
       ].filter(Boolean).join("\n");
       if (statusEl) {
-        statusEl.textContent = "Direct email fail hua — WhatsApp par send karne ke liye khul raha hai.";
+        statusEl.textContent = "Direct submit fail hua — WhatsApp par bhejne ke liye khul raha hai.";
       }
       window.open(`https://wa.me/${WHATSAPP_NUMBER}?text=${encodeURIComponent(text)}`, "_blank", "noopener,noreferrer");
     } finally {
