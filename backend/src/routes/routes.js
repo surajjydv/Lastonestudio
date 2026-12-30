@@ -24,6 +24,40 @@ import {
 } from "../../../frontend/js/service-catalog.js";
 import { sendEmailOtp, verifyEmailOtp } from "../services/auth-services.js";
 import { isResendConfigured, sendAuthEmail } from "../services/mailer.js";
+
+async function sendPhoneLeadAlert({ title, text }) {
+  const tasks = [];
+  // 1. Instant free push notification via ntfy.sh (no signup/API key needed)
+  const ntfyTopic = String(process.env.NTFY_TOPIC || "").trim();
+  if (ntfyTopic) {
+    tasks.push(
+      fetch(`https://ntfy.sh/${encodeURIComponent(ntfyTopic)}`, {
+        method: "POST",
+        headers: {
+          Title: title.slice(0, 120),
+          Priority: "high",
+          Tags: "loudspeaker,incoming_envelope"
+        },
+        body: text,
+        signal: AbortSignal.timeout(6000)
+      }).catch((err) => console.error("ntfy phone alert failed:", err?.message || err))
+    );
+  }
+  // 2. Instant Telegram bot message alert
+  const tgToken = String(process.env.TELEGRAM_BOT_TOKEN || "").trim();
+  const tgChatId = String(process.env.TELEGRAM_CHAT_ID || "").trim();
+  if (tgToken && tgChatId) {
+    tasks.push(
+      fetch(`https://api.telegram.org/bot${tgToken}/sendMessage`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ chat_id: tgChatId, text: `${title}\n\n${text}` }),
+        signal: AbortSignal.timeout(6000)
+      }).catch((err) => console.error("Telegram phone alert failed:", err?.message || err))
+    );
+  }
+  if (tasks.length) await Promise.allSettled(tasks);
+}
 import { generateSupportChatReply } from "../services/support-chat.js";
 
 const rateBuckets = new Map();
@@ -1140,6 +1174,11 @@ export async function handleApiRequest(req, res, db, url, mailer) {
           now
         );
 
+      await sendPhoneLeadAlert({
+        title: `New Enquiry (${refCode}) — ${projectType}`,
+        text: `Name: ${fullName}\nPhone: ${String(body.phone || "").trim() || "-"}\nEmail: ${email}\nPackage: ${selectedPackage || "-"}\nBrief: ${description.slice(0, 400)}`
+      });
+
       if (isResendConfigured()) {
         const notifyTo = process.env.NOTIFY_EMAIL || "lastnestudiobusiness@gmail.com";
         const mailSender = mailer?.sendAuthEmail || sendAuthEmail;
@@ -1210,6 +1249,11 @@ export async function handleApiRequest(req, res, db, url, mailer) {
           description,
           now
         );
+
+      await sendPhoneLeadAlert({
+        title: `New Query (${refCode}) — ${service}`,
+        text: `Name: ${fullName}\nMobile: ${phone || "-"}\nCity: ${city || "-"}\nEmail: ${email || "-"}\nMessage: ${(message || "-").slice(0, 400)}`
+      });
 
       let emailed = false;
       if (isResendConfigured()) {
