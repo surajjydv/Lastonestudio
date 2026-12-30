@@ -1,7 +1,6 @@
 /* =====================================================================
-   LAST ONE STUDIO — INTERACTIVE IPHONE LIQUID GLASS (iOS 26 Style)
-   Adds cursor-tracking specular refraction sheen + elastic droplet ripple
-   to every button across the entire website. Zero dependencies.
+   LAST ONE STUDIO — INTERACTIVE IPHONE LIQUID GLASS (Zero Layout Thrash)
+   rAF-throttled cursor glare + elastic water-drop ripple across all buttons.
    ===================================================================== */
 (() => {
   if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
@@ -29,16 +28,40 @@
     ".nav-dropdown summary"
   ].join(",");
 
-  // Dynamic cursor-tracking specular spotlight across liquid glass surfaces
+  let activeTarget = null;
+  let activeRect = null;
+  let pendingX = 0;
+  let pendingY = 0;
+  let ticking = false;
+
+  // Throttle pointermove to 1 update per frame and cache bounding rect
   document.addEventListener("pointermove", (event) => {
     const target = event.target.closest?.(SELECTOR);
-    if (!target) return;
-    const rect = target.getBoundingClientRect();
-    const x = ((event.clientX - rect.left) / Math.max(1, rect.width)) * 100;
-    const y = ((event.clientY - rect.top) / Math.max(1, rect.height)) * 100;
-    target.style.setProperty("--lg-x", `${x.toFixed(1)}%`);
-    target.style.setProperty("--lg-y", `${y.toFixed(1)}%`);
+    if (!target) {
+      activeTarget = null;
+      activeRect = null;
+      return;
+    }
+    if (target !== activeTarget) {
+      activeTarget = target;
+      activeRect = target.getBoundingClientRect();
+    }
+    pendingX = event.clientX;
+    pendingY = event.clientY;
+    if (ticking) return;
+    ticking = true;
+    window.requestAnimationFrame(() => {
+      ticking = false;
+      if (!activeTarget || !activeRect) return;
+      const x = ((pendingX - activeRect.left) / Math.max(1, activeRect.width)) * 100;
+      const y = ((pendingY - activeRect.top) / Math.max(1, activeRect.height)) * 100;
+      activeTarget.style.setProperty("--lg-x", `${x.toFixed(1)}%`);
+      activeTarget.style.setProperty("--lg-y", `${y.toFixed(1)}%`);
+    });
   }, { passive: true });
+
+  window.addEventListener("scroll", () => { activeRect = null; }, { passive: true });
+  window.addEventListener("resize", () => { activeRect = null; }, { passive: true });
 
   // Soft water-drop ripple pulse on click/tap
   document.addEventListener("pointerdown", (event) => {
@@ -53,23 +76,6 @@
     ripple.style.left = `${event.clientX - rect.left - size / 2}px`;
     ripple.style.top = `${event.clientY - rect.top - size / 2}px`;
     target.appendChild(ripple);
-    window.setTimeout(() => ripple.remove(), 620);
+    window.setTimeout(() => ripple.remove(), 600);
   }, { passive: true });
-
-  // Inject subtle SVG refraction filter once (used only for crystal rim glow)
-  if (!document.getElementById("liquid-glass-svg-filter")) {
-    const svg = document.createElementNS("http://www.w3.org/2000/svg", "svg");
-    svg.id = "liquid-glass-svg-filter";
-    svg.setAttribute("aria-hidden", "true");
-    svg.style.cssText = "position:absolute;width:0;height:0;overflow:hidden;pointer-events:none";
-    svg.innerHTML = `
-      <defs>
-        <filter id="ios-liquid-glass" x="-10%" y="-10%" width="120%" height="120%">
-          <feTurbulence type="fractalNoise" baseFrequency="0.014 0.022" numOctaves="2" seed="3" result="noise"/>
-          <feGaussianBlur in="noise" stdDeviation="2" result="softNoise"/>
-          <feDisplacementMap in="SourceGraphic" in2="softNoise" scale="4" xChannelSelector="R" yChannelSelector="G"/>
-        </filter>
-      </defs>`;
-    document.body.appendChild(svg);
-  }
 })();

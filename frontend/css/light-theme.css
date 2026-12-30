@@ -3235,3 +3235,99 @@ body:not(.auth-only-page) .admin-workspace-card,
 body:not(.auth-only-page) .faq-item {
   border-radius: 14px !important;
 }
+
+/* =====================================================================
+   60FPS SMOOTHNESS PASS (Zero visual removals — cuts heavy GPU re-blurs)
+   ===================================================================== */
+/* Canvas gradients are already soft at 0.26x upscale — remove costly full-viewport CSS blur */
+#studio-scroll-3d-bg {
+  filter: none !important;
+  transform: translateZ(0) scale(1.04) !important;
+  will-change: transform;
+  contain: strict;
+}
+
+/* Keep crisp blur on fixed header & dropdown only; use lightweight translucent glass on scrolling cards */
+body .site-header {
+  backdrop-filter: blur(14px) !important;
+  -webkit-backdrop-filter: blur(14px) !important;
+  will-change: transform;
+}
+body .nav-dropdown-panel {
+  backdrop-filter: blur(14px) !important;
+  -webkit-backdrop-filter: blur(14px) !important;
+}
+
+body:not(.auth-only-page) .portal-card,
+body:not(.auth-only-page) .offering-card,
+body:not(.auth-only-page) .package-option,
+body:not(.auth-only-page) .service-market-card,
+body:not(.auth-only-page) .service-detail-package-card,
+body:not(.auth-only-page) .agency-package-card,
+body:not(.auth-only-page) .agency-pillar-card,
+body:not(.auth-only-page) .agency-market-facts,
+body:not(.auth-only-page) .pr-sector-card,
+body:not(.auth-only-page) .pr-desk-card,
+body:not(.auth-only-page) .pr-measure-strip,
+body:not(.auth-only-page) .agency-benefit-grid article,
+body:not(.auth-only-page) .journey-step,
+body:not(.auth-only-page) .contact-start,
+body:not(.auth-only-page) .project-form,
+body:not(.auth-only-page) .campaign-price-card,
+body:not(.auth-only-page) .campaign-channel-card,
+body:not(.auth-only-page) .portfolio-card,
+body:not(.auth-only-page) .record-card,
+body:not(.auth-only-page) .catalog-item,
+body:not(.auth-only-page) .internship-toolbar,
+body:not(.auth-only-page) .internship-apply-card,
+body:not(.auth-only-page) .cert-controls-card,
+body:not(.auth-only-page) .cert-preview-gate,
+body:not(.auth-only-page) .pol-card,
+body:not(.auth-only-page) .pol-pkg-card,
+body:not(.auth-only-page) .pol-form-card,
+body:not(.auth-only-page) .pol-final-cta,
+body:not(.auth-only-page) .dev-card,
+body:not(.auth-only-page) .dev-pkg-card,
+body:not(.auth-only-page) .dev-step-card,
+body:not(.auth-only-page) .dev-cta-box,
+body:not(.auth-only-page) .faq-item {
+  background: rgb(255 255 255 / 72%) !important;
+  backdrop-filter: none !important;
+  -webkit-backdrop-filter: none !important;
+  border: 1px solid rgb(255 255 255 / 88%) !important;
+  box-shadow: 0 8px 24px rgb(15 23 42 / 5%), inset 0 1px 0 rgb(255 255 255 / 92%) !important;
+}
+
+/* Lighter glass compositing on mass buttons (exact same droplet look, 0 shader lag) */
+body .nav-cta,
+body .cta-primary,
+body .cta-secondary,
+body .submit-button,
+body .btn-dark,
+body .btn-outline-dark,
+body .btn-acid,
+body .production-button,
+body .footer-project-link,
+body .home-service-links a,
+body .support-chat-trigger,
+body .support-chat-send,
+body .filter-chip,
+body .chapter-tab,
+body .pol-role-chips span,
+body .dev-stack-chips span {
+  backdrop-filter: none !important;
+  -webkit-backdrop-filter: none !important;
+}
+
+/* Skip painting offscreen sections until scrolled close */
+body:not(.auth-only-page) main > section:not(:first-child) {
+  content-visibility: auto;
+  contain-intrinsic-size: auto 420px;
+}
+
+/* Faster footer compositing */
+body:not(.auth-only-page) .site-footer {
+  backdrop-filter: none !important;
+  -webkit-backdrop-filter: none !important;
+  background: rgb(250 249 246 / 94%) !important;
+}

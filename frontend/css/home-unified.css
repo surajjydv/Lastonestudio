@@ -107,9 +107,9 @@ body.home-marketplace .pr-measure-strip,
 body.home-marketplace .agency-benefit-grid article,
 body.home-marketplace .journey-step,
 body.home-marketplace .contact-start {
-  background: rgb(255 255 255 / 58%) !important;
-  backdrop-filter: blur(18px) saturate(145%) !important;
-  -webkit-backdrop-filter: blur(18px) saturate(145%) !important;
+  background: rgb(255 255 255 / 72%) !important;
+  backdrop-filter: none !important;
+  -webkit-backdrop-filter: none !important;
   color: #0f172a !important;
   border: 1px solid rgb(255 255 255 / 72%) !important;
   border-radius: 14px !important;
@@ -259,8 +259,8 @@ body.home-marketplace .btn-outline-dark:hover {
 /* 7. Unified frosted glass header & footer dividers */
 body.home-marketplace .site-header {
   background: rgb(255 255 255 / 55%) !important;
-  backdrop-filter: blur(22px) saturate(165%) !important;
-  -webkit-backdrop-filter: blur(22px) saturate(165%) !important;
+  backdrop-filter: blur(14px) !important;
+  -webkit-backdrop-filter: blur(14px) !important;
   border-bottom: 1px solid rgb(255 255 255 / 68%) !important;
   box-shadow: 0 8px 30px rgb(15 23 42 / 6%), inset 0 -1px 0 rgb(226 232 240 / 55%) !important;
 }
@@ -279,8 +279,8 @@ body.home-marketplace .site-footer .back-top {
   height: 100vh;
   z-index: 0;
   pointer-events: none;
-  filter: blur(42px);
-  transform: scale(1.08);
+  filter: none;
+  transform: translateZ(0) scale(1.04);
   opacity: 0.92;
 }
 body.home-marketplace main,
@@ -650,5 +650,77 @@ body.home-marketplace .faq-item[open] {
 
 body.home-marketplace .site-footer {
   background: rgb(250 249 246 / 88%) !important;
-  backdrop-filter: blur(8px);
+  backdrop-filter: none;
+}
+
+/* Main Services 6-card Grid on Homepage (Unified 14px glass card system) */
+.core-services-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 16px;
+}
+.core-service-card {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  text-align: center;
+  padding: clamp(22px, 2.5vw, 28px);
+  border-radius: 14px;
+  background: rgb(255 255 255 / 72%);
+  border: 1px solid rgb(255 255 255 / 88%);
+  box-shadow: 0 8px 24px rgb(15 23 42 / 5%), inset 0 1px 0 rgb(255 255 255 / 92%);
+  text-decoration: none;
+  color: #0f172a;
+  transition: transform .2s ease, border-color .2s ease, box-shadow .2s ease;
+}
+.core-service-card:hover {
+  border-color: #d4af6a;
+  box-shadow: 0 12px 28px rgb(15 23 42 / 8%);
+  transform: translateY(-2px);
+}
+.core-service-icon {
+  width: 44px;
+  height: 44px;
+  display: grid;
+  place-items: center;
+  margin-bottom: 14px;
+  border-radius: 12px;
+  background: #f4ebd9;
+  border: 1px solid #e5d3b0;
+  color: #9f712d;
+}
+.core-service-icon svg {
+  width: 21px;
+  height: 21px;
+}
+.core-service-card h3 {
+  margin: 0 0 8px;
+  color: #0f172a;
+  font: 700 18px/1.25 var(--display);
+}
+.core-service-card p {
+  margin: 0 0 14px;
+  color: #475569;
+  font-size: 13.5px;
+  line-height: 1.58;
+  flex: 1 1 auto;
+}
+.core-service-card > span {
+  color: #9f712d;
+  font-size: 12.5px;
+  font-weight: 700;
+}
+@media (max-width: 960px) {
+  .core-services-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+@media (max-width: 640px) {
+  .core-services-grid {
+    grid-template-columns: 1fr;
+    gap: 12px;
+  }
+  .core-service-card {
+    padding: 20px 18px;
+  }
 }
