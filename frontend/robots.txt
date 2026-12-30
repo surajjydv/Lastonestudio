@@ -9,5 +9,5 @@ Disallow: /forgot-password.html
 Disallow: /reset-password.html
 Disallow: /new-password.html
 
-Sitemap: https://lastonestudio.vercel.app/sitemap.xml
-# LLMs: https://lastonestudio.vercel.app/llms.txt
+Sitemap: https://lastonestudio.com/sitemap.xml
+# LLMs: https://lastonestudio.com/llms.txt
