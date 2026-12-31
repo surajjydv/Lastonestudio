@@ -1,4 +1,4 @@
-import { api, esc, getAuthContext, renderAuthForms, renderAuthStrip, safeHttpUrl, showToast } from "./portal-common.js";
+import { api, esc, getAuthContext, getRoleHome, renderAuthForms, renderAuthStrip, safeHttpUrl, showToast } from "./portal-common.js";
 
 const CLIENT_VISIBLE_MILESTONES = [
   "PROJECT_CREATED",
@@ -32,7 +32,7 @@ async function render() {
   const authMount = document.querySelector("#auth-forms-mount");
   const dashMount = document.querySelector("#client-dashboard-mount");
 
-  if (!currentUser || currentUser.role !== "CLIENT") {
+  if (!currentUser) {
     renderAuthForms(authMount, {
       defaultRole: "CLIENT",
       onAuthChange: async (user) => {
@@ -41,6 +41,13 @@ async function render() {
       }
     });
     dashMount.innerHTML = `<div class="portal-card"><p class="muted-note">${demoEnabled ? "Sign in as a Client (or click <strong>Demo Client</strong> above)" : "Sign in with a Client account"} to view your enquiries, quotes, and approved deliverables.</p><div class="inline-actions"><a class="btn-dark" href="/login?role=CLIENT&amp;redirect=client-portal">Open sign-in page</a></div></div>`;
+    return;
+  }
+
+  if (currentUser.role !== "CLIENT") {
+    const home = getRoleHome(currentUser.role);
+    authMount.innerHTML = "";
+    dashMount.innerHTML = `<div class="portal-card"><p class="muted-note">You are signed in as <strong>${esc(currentUser.name)}</strong> (${esc(currentUser.role)}). The Client Portal is for Client accounts.</p><div class="inline-actions"><a class="btn-dark" href="${esc(home.href)}">${esc(home.label)}</a></div></div>`;
     return;
   }
 

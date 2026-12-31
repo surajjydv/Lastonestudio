@@ -16,6 +16,15 @@ export function safeHttpUrl(value) {
   }
 }
 
+export function getRoleHome(role) {
+  if (role === "CLIENT") return { href: "/client-portal", label: "Open Client Portal" };
+  if (role === "OWNER") return { href: "/admin-dashboard", label: "Open Admin Dashboard" };
+  if (["ADMIN", "PM", "MENTOR"].includes(role)) {
+    return { href: "/studio-pm", label: "Open Studio PM Hub" };
+  }
+  return { href: "/student-portal", label: "Open Student & Intern Portal" };
+}
+
 export async function api(path, options = {}) {
   const res = await fetch(path, {
     headers: {

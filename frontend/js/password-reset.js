@@ -1,9 +1,15 @@
-import { api, showToast } from "./portal-common.js";
+import { api, getAuthContext, getRoleHome, showToast } from "./portal-common.js";
 
 const EMAIL_KEY = "los_reset_email";
 const CODE_KEY = "los_reset_code";
 const step = document.body.dataset.resetStep || "";
 const statusEl = document.querySelector("#reset-status");
+
+getAuthContext().then(({ user }) => {
+  if (user) {
+    window.location.replace(getRoleHome(user.role).href);
+  }
+});
 
 function setStatus(message, isError = false) {
   if (!statusEl) return;

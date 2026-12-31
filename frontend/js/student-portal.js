@@ -1,4 +1,4 @@
-import { api, esc, getAuthContext, renderAuthForms, renderAuthStrip, safeHttpUrl, showToast } from "./portal-common.js";
+import { api, esc, getAuthContext, getRoleHome, renderAuthForms, renderAuthStrip, safeHttpUrl, showToast } from "./portal-common.js";
 
 let currentUser = null;
 let demoEnabled = false;
@@ -23,7 +23,7 @@ async function render() {
   const authMount = document.querySelector("#auth-forms-mount");
   const dashMount = document.querySelector("#student-dashboard-mount");
 
-  if (!currentUser || !["STUDENT", "INTERN", "PROFESSIONAL"].includes(currentUser.role)) {
+  if (!currentUser) {
     renderAuthForms(authMount, {
       defaultRole: "STUDENT",
       onAuthChange: async (user) => {
@@ -32,6 +32,13 @@ async function render() {
       }
     });
     dashMount.innerHTML = `<div class="portal-card"><p class="muted-note">${demoEnabled ? "Sign in as a Student or Intern (or click <strong>Demo Student</strong> / <strong>Demo Intern</strong> above)" : "Sign in with a Student or Intern account"} to view coursework, applications, and assigned studio tasks.</p><div class="inline-actions"><a class="btn-dark" href="/login?role=STUDENT&amp;redirect=student-portal">Open sign-in page</a></div></div>`;
+    return;
+  }
+
+  if (!["STUDENT", "INTERN", "PROFESSIONAL"].includes(currentUser.role)) {
+    const home = getRoleHome(currentUser.role);
+    authMount.innerHTML = "";
+    dashMount.innerHTML = `<div class="portal-card"><p class="muted-note">You are signed in as <strong>${esc(currentUser.name)}</strong> (${esc(currentUser.role)}). This portal is for Student, Intern, and Professional accounts.</p><div class="inline-actions"><a class="btn-dark" href="${esc(home.href)}">${esc(home.label)}</a></div></div>`;
     return;
   }
 

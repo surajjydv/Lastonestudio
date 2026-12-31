@@ -1,4 +1,4 @@
-import { api, esc, getAuthContext, renderAuthStrip, showToast } from "./portal-common.js";
+import { api, esc, getAuthContext, getRoleHome, renderAuthStrip, showToast } from "./portal-common.js";
 import { renderCurriculumAdmin } from "./curriculum-admin.js";
 
 let currentUser = null;
@@ -31,7 +31,12 @@ async function render() {
     window.location.replace("/studio-pm");
     return;
   }
-  if (!currentUser || !["OWNER", "ADMIN", "PM", "MENTOR"].includes(currentUser.role)) {
+  if (currentUser && !["OWNER", "ADMIN", "PM", "MENTOR"].includes(currentUser.role)) {
+    const home = getRoleHome(currentUser.role);
+    mount.innerHTML = `<div class="portal-card"><p class="muted-note">You are signed in as <strong>${esc(currentUser.name)}</strong> (${esc(currentUser.role)}). The Studio PM Hub is for internal staff accounts.</p><div class="inline-actions"><a class="btn-dark" href="${esc(home.href)}">${esc(home.label)}</a></div></div>`;
+    return;
+  }
+  if (!currentUser) {
     mount.innerHTML = `
       <div class="auth-panel">
         <div class="portal-card">

@@ -522,3 +522,61 @@ if (!document.querySelector('script[src="js/scroll-3d-bg.js"]')) {
   bgScript.defer = true;
   document.body.appendChild(bgScript);
 }
+
+// Hide login links and bypass /login redirects once the visitor is signed in.
+if (!document.body.classList.contains("auth-only-page")) {
+  fetch("/api/auth/me", { credentials: "same-origin" })
+    .then((res) => (res.ok ? res.json() : null))
+    .then((data) => {
+      const user = data?.user;
+      if (!user) return;
+      const dashboardHref = user.role === "CLIENT"
+        ? "/client-portal"
+        : user.role === "OWNER"
+          ? "/admin-dashboard"
+          : ["ADMIN", "PM", "MENTOR"].includes(user.role)
+            ? "/studio-pm"
+            : "/student-portal";
+      const dashboardLabel = user.role === "CLIENT"
+        ? "Client Portal"
+        : user.role === "OWNER"
+          ? "Admin Dashboard"
+          : ["ADMIN", "PM", "MENTOR"].includes(user.role)
+            ? "Studio PM Hub"
+            : "Student Portal";
+
+      document.querySelectorAll('a[href="/login"], a[href^="/login?"]').forEach((link) => {
+        const dropdown = link.closest(".nav-dropdown-panel");
+        if (dropdown) {
+          if (dropdown.querySelector(`a[href="${dashboardHref}"]`)) {
+            link.hidden = true;
+          } else {
+            link.href = dashboardHref;
+            link.textContent = dashboardLabel;
+          }
+          return;
+        }
+        try {
+          const url = new URL(link.getAttribute("href"), window.location.origin);
+          const redirect = url.searchParams.get("redirect");
+          if (redirect && !url.searchParams.get("switch")) {
+            const target = new URL(redirect.startsWith("/") ? redirect : `/${redirect}`, window.location.origin);
+            if (target.origin === window.location.origin) {
+              link.href = `${target.pathname}${target.search}${target.hash}`;
+              return;
+            }
+          }
+        } catch {
+          // Leave malformed href untouched.
+        }
+        if (link.closest(".site-footer")) {
+          link.hidden = true;
+        } else {
+          link.href = dashboardHref;
+        }
+      });
+    })
+    .catch(() => {
+      // Keep default links when offline or auth check fails.
+    });
+}

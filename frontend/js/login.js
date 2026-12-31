@@ -1,4 +1,4 @@
-import { api, esc, getAuthContext, renderAuthForms, showToast } from "./portal-common.js";
+import { api, esc, getAuthContext, getRoleHome, renderAuthForms, showToast } from "./portal-common.js";
 
 let currentUser = null;
 const loginParams = new URLSearchParams(window.location.search);
@@ -33,12 +33,7 @@ const defaultRole = ["CLIENT", "STUDENT"].includes(loginParams.get("role"))
     : "CLIENT";
 
 function getRoleDestination(role) {
-  if (role === "CLIENT") return { href: "/client-portal", label: "Open Client Portal" };
-  if (role === "OWNER") return { href: "/admin-dashboard", label: "Open Admin Dashboard" };
-  if (["ADMIN", "PM", "MENTOR"].includes(role)) {
-    return { href: "/studio-pm", label: "Open Studio PM Hub" };
-  }
-  return { href: "/student-portal", label: "Open Student & Intern Portal" };
+  return getRoleHome(role);
 }
 
 function bindSignOut(button) {
@@ -317,8 +312,8 @@ function configureSingleAuthPanel(container, account = null) {
 async function init() {
   const ctx = await getAuthContext();
   currentUser = ctx.user;
-  if (currentUser && safeRedirectTarget && !forceAccountSwitch) {
-    window.location.replace(safeRedirectTarget);
+  if (currentUser && !forceAccountSwitch) {
+    window.location.replace(safeRedirectTarget || getRoleDestination(currentUser.role).href);
     return;
   }
   const title = document.querySelector("#page-title");
@@ -357,49 +352,21 @@ function render(redirectOnSuccess = false) {
 
   const dest = getRoleDestination(currentUser.role);
   const safeRedirect = safeRedirectTarget;
-  if (redirectOnSuccess) {
-    window.location.assign(safeRedirect || dest.href);
+  if (redirectOnSuccess || !forceAccountSwitch) {
+    window.location.replace(safeRedirect || dest.href);
     return;
   }
 
-  if (forceAccountSwitch) {
-    renderAuthForms(formsMount, {
-      defaultRole,
-      googleReturnPath: safeRedirectTarget,
-      onAuthChange: (user) => {
-        currentUser = user;
-        render(true);
-      }
-    });
-    configureSingleAuthPanel(formsMount, currentUser);
-    signedInMount.innerHTML = "";
-    return;
-  }
-
-  formsMount.innerHTML = "";
-  const isStaff = ["OWNER", "ADMIN", "PM", "MENTOR"].includes(currentUser.role);
-  const secondaryLinks = currentUser.role === "CLIENT"
-    ? `<a class="btn-outline-dark" href="/start-project">Start a Project</a>`
-    : isStaff
-      ? (currentUser.role === "OWNER" ? `<a class="btn-outline-dark" href="/studio-pm">Studio PM Hub</a>` : "")
-      : `<a class="btn-outline-dark" href="/academy">Browse Academy</a>
-         <a class="btn-outline-dark" href="/internships">Internships</a>`;
-  signedInMount.innerHTML = `
-    <div class="portal-card auth-signed-in-card">
-      <div class="auth-signed-in-head">
-        <span class="role-pill">${esc(currentUser.role)}</span>
-        <span class="muted-note">Signed in</span>
-      </div>
-      <h2>${esc(currentUser.name)}</h2>
-      <p class="muted-note">${esc(currentUser.email)}</p>
-      <div class="auth-signed-in-actions">
-        <a class="btn-dark" href="${esc(safeRedirect || dest.href)}">${esc(dest.label)}</a>
-        ${secondaryLinks}
-        <button type="button" class="btn-outline-dark" id="auth-sign-out">Sign out</button>
-      </div>
-    </div>
-  `;
-  bindSignOut(signedInMount.querySelector("#auth-sign-out"));
+  renderAuthForms(formsMount, {
+    defaultRole,
+    googleReturnPath: safeRedirectTarget,
+    onAuthChange: (user) => {
+      currentUser = user;
+      render(true);
+    }
+  });
+  configureSingleAuthPanel(formsMount, currentUser);
+  signedInMount.innerHTML = "";
 }
 
 init();
