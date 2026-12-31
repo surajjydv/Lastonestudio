@@ -8,6 +8,7 @@ Disallow: /studio-pm.html
 Disallow: /forgot-password.html
 Disallow: /reset-password.html
 Disallow: /new-password.html
+Disallow: /thank-you.html
 
 Sitemap: https://lastonestudio.com/sitemap.xml
 # LLMs: https://lastonestudio.com/llms.txt

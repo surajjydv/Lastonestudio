@@ -28,43 +28,10 @@ export async function api(path, options = {}) {
   return payload;
 }
 
-export async function sendFormSubmitNotification(payload = {}, refCode = "") {
-  const endpoint = "https://formsubmit.co/ajax/lastnestudiobusiness@gmail.com";
-  const controller = new AbortController();
-  const timer = window.setTimeout(() => controller.abort(), 8000);
-  try {
-    const res = await fetch(endpoint, {
-      method: "POST",
-      headers: {
-        "Content-Type": "application/json",
-        Accept: "application/json"
-      },
-      credentials: "omit",
-      signal: controller.signal,
-      body: JSON.stringify({
-        _subject: `New Project Enquiry (${refCode || "LOS"}) — ${payload.projectType || "General"}`,
-        _template: "table",
-        _captcha: "false",
-        Reference: refCode || "",
-        Name: payload.fullName || "",
-        Email: payload.email || "",
-        Phone: payload.phone || "",
-        Company: payload.company || "",
-        "Project Type": payload.projectType || "",
-        Package: payload.selectedPackage || "",
-        Services: Array.isArray(payload.services) ? payload.services.join(", ") : "",
-        Budget: payload.budget || "",
-        Timeline: payload.timeline || "",
-        References: Array.isArray(payload.references) ? payload.references.join(", ") : "",
-        Brief: payload.description || ""
-      })
-    });
-    return { ok: res.ok };
-  } catch {
-    return { ok: false };
-  } finally {
-    window.clearTimeout(timer);
-  }
+export async function sendFormSubmitNotification() {
+  // Email notifications are now sent server-side via Resend (api.resend.com) inside /api/enquiries
+  // because formsubmit.co is unreachable on DNS (ENOTFOUND).
+  return { ok: true };
 }
 
 export function showToast(message, isError = false) {
