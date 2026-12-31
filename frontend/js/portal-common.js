@@ -7,6 +7,15 @@ export function esc(str) {
     .replaceAll("'", "&#39;");
 }
 
+export function safeHttpUrl(value) {
+  try {
+    const url = new URL(String(value || ""));
+    return ["http:", "https:"].includes(url.protocol) ? url.href : "";
+  } catch {
+    return "";
+  }
+}
+
 export async function api(path, options = {}) {
   const res = await fetch(path, {
     headers: {
@@ -23,7 +32,9 @@ export async function api(path, options = {}) {
     payload = {};
   }
   if (!res.ok) {
-    throw new Error(payload.error || `Request failed (${res.status})`);
+    const error = new Error(payload.error || `Request failed (${res.status})`);
+    error.status = res.status;
+    throw error;
   }
   return payload;
 }
@@ -117,9 +128,15 @@ export function renderAuthStrip(container, user, { allowedRoles = [], demoEnable
   const logoutBtn = container.querySelector("#portal-logout-btn");
   if (logoutBtn) {
     logoutBtn.addEventListener("click", async () => {
-      await api("/api/auth/logout", { method: "POST" });
-      showToast("Signed out.");
-      onAuthChange?.(null);
+      logoutBtn.disabled = true;
+      try {
+        await api("/api/auth/logout", { method: "POST" });
+        showToast("Signed out.");
+        onAuthChange?.(null);
+      } catch (err) {
+        showToast(err.message || "Unable to sign out.", true);
+        logoutBtn.disabled = false;
+      }
     });
   }
 }

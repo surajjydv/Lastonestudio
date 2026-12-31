@@ -1,4 +1,4 @@
-import { api, esc, getAuthContext, renderAuthForms, renderAuthStrip, showToast } from "./portal-common.js";
+import { api, esc, getAuthContext, renderAuthForms, renderAuthStrip, safeHttpUrl, showToast } from "./portal-common.js";
 
 let currentUser = null;
 let demoEnabled = false;
@@ -31,11 +31,13 @@ async function render() {
         await render();
       }
     });
-    dashMount.innerHTML = `<div class="portal-card"><p class="muted-note">Sign in as a Student or Intern (or click <strong>Demo Student</strong> / <strong>Demo Intern</strong> above) to view coursework, applications, and assigned studio tasks.</p></div>`;
+    dashMount.innerHTML = `<div class="portal-card"><p class="muted-note">${demoEnabled ? "Sign in as a Student or Intern (or click <strong>Demo Student</strong> / <strong>Demo Intern</strong> above)" : "Sign in with a Student or Intern account"} to view coursework, applications, and assigned studio tasks.</p><div class="inline-actions"><a class="btn-dark" href="/login?role=STUDENT&amp;redirect=student-portal">Open sign-in page</a></div></div>`;
     return;
   }
 
   authMount.innerHTML = "";
+  dashMount.setAttribute("aria-busy", "true");
+  dashMount.innerHTML = `<div class="portal-card portal-loading" role="status">Loading your courses, applications, and tasks&hellip;</div>`;
   try {
     const data = await api("/api/student/dashboard");
     const { enrollments, applications, tasks } = data;
@@ -48,8 +50,8 @@ async function render() {
         <div class="kpi-box"><span>Availability</span><strong>${currentUser.availabilityHours}h/wk</strong></div>
       </div>
 
-      <div class="inline-actions" style="margin-bottom:24px">
-        <h2 style="margin:0;font:600 26px/1.2 var(--display)">Assigned Project Tasks (Practice &amp; Supervised Client)</h2>
+      <div class="portal-section-head">
+        <h2>Assigned Project Tasks (Practice &amp; Supervised Client)</h2>
       </div>
       <div class="stack-list" style="margin-bottom:40px">
         ${
@@ -59,9 +61,9 @@ async function render() {
         }
       </div>
 
-      <div class="inline-actions" style="margin-bottom:16px">
-        <h2 style="margin:0;font:600 26px/1.2 var(--display)">Pathway A — Courses &amp; Practical Assessments</h2>
-        <a class="btn-outline-dark" href="/academy">Browse 17 Courses</a>
+      <div class="portal-section-head">
+        <h2>Pathway A — Courses &amp; Practical Assessments</h2>
+        <a class="btn-outline-dark" href="/academy">Browse 24 Courses</a>
       </div>
       <div class="stack-list" style="margin-bottom:40px">
         ${
@@ -71,8 +73,8 @@ async function render() {
         }
       </div>
 
-      <div class="inline-actions" style="margin-bottom:16px">
-        <h2 style="margin:0;font:600 26px/1.2 var(--display)">Pathway B — Internship Applications</h2>
+      <div class="portal-section-head">
+        <h2>Pathway B — Internship Applications</h2>
         <a class="btn-outline-dark" href="/internships">Apply Directly</a>
       </div>
       <div class="stack-list">
@@ -87,7 +89,11 @@ async function render() {
     bindTaskForms(dashMount);
     bindEnrollmentForms(dashMount);
   } catch (err) {
-    dashMount.innerHTML = `<div class="portal-card"><p>${esc(err.message)}</p></div>`;
+    const authExpired = err.status === 401;
+    dashMount.innerHTML = `<div class="portal-card portal-error-state" role="alert"><p>${esc(authExpired ? "Your session expired. Sign in again to continue." : err.message)}</p><div class="inline-actions">${authExpired ? `<a class="btn-dark" href="/login?role=STUDENT&amp;redirect=student-portal">Sign in again</a>` : `<button type="button" class="btn-outline-dark" data-student-retry>Retry</button>`}</div></div>`;
+    dashMount.querySelector("[data-student-retry]")?.addEventListener("click", render);
+  } finally {
+    dashMount.setAttribute("aria-busy", "false");
   }
 }
 
@@ -109,7 +115,7 @@ function renderTaskCard(t) {
       </div>
       ${
         t.mentorNotes
-          ? `<div style="margin:10px 0;padding:10px 12px;background:#f7efe9;border-left:3px solid var(--coral);font-size:12px">
+          ? `<div class="portal-highlight-box portal-highlight-note">
               <strong>Mentor Notes:</strong> ${esc(t.mentorNotes)}
             </div>`
           : ""
@@ -185,6 +191,10 @@ function renderEnrollmentCard(e) {
 }
 
 function renderApplicationCard(a) {
+  const portfolioHref = safeHttpUrl(a.portfolioUrl);
+  const portfolioMarkup = portfolioHref
+    ? `<a href="${esc(portfolioHref)}" target="_blank" rel="noopener noreferrer" style="text-decoration:underline">${esc(a.portfolioUrl)}</a>`
+    : esc(a.portfolioUrl || "—");
   return `
     <article class="record-card">
       <div class="record-head">
@@ -194,7 +204,7 @@ function renderApplicationCard(a) {
         </div>
         <span class="status-badge ${a.status === "ONBOARDED" || a.status === "SELECTED" ? "acid" : ""}">${esc(a.status)}</span>
       </div>
-      <p class="muted-note"><strong>Portfolio:</strong> ${esc(a.portfolioUrl)} ${a.screeningScore !== null ? `&middot; <strong>Screening Score:</strong> ${a.screeningScore}/100` : ""}</p>
+      <p class="muted-note"><strong>Portfolio:</strong> ${portfolioMarkup} ${a.screeningScore !== null ? `&middot; <strong>Screening Score:</strong> ${a.screeningScore}/100` : ""}</p>
       ${a.mentorNotes ? `<p class="muted-note"><strong>Mentor Feedback:</strong> ${esc(a.mentorNotes)}</p>` : ""}
     </article>
   `;
@@ -204,6 +214,8 @@ function bindTaskForms(root) {
   root.querySelectorAll("[data-task-submit]").forEach((form) => {
     form.addEventListener("submit", async (e) => {
       e.preventDefault();
+      const submitBtn = form.querySelector('button[type="submit"]');
+      if (submitBtn) submitBtn.disabled = true;
       const fd = new FormData(form);
       try {
         await api(`/api/student/tasks/${form.dataset.taskSubmit}/submit`, {
@@ -217,6 +229,7 @@ function bindTaskForms(root) {
         await render();
       } catch (err) {
         showToast(err.message, true);
+        if (submitBtn) submitBtn.disabled = false;
       }
     });
   });
@@ -226,6 +239,8 @@ function bindEnrollmentForms(root) {
   root.querySelectorAll("[data-enrollment-form]").forEach((form) => {
     form.addEventListener("submit", async (e) => {
       e.preventDefault();
+      const submitBtn = form.querySelector('button[type="submit"]');
+      if (submitBtn) submitBtn.disabled = true;
       const completedModules = [...form.querySelectorAll('input[name="mod"]:checked')].map((c) => Number(c.value));
       const fd = new FormData(form);
       try {
@@ -241,6 +256,7 @@ function bindEnrollmentForms(root) {
         await render();
       } catch (err) {
         showToast(err.message, true);
+        if (submitBtn) submitBtn.disabled = false;
       }
     });
   });

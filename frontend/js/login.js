@@ -92,6 +92,18 @@ function configureSingleAuthPanel(container, account = null) {
     </svg>
   `);
   if (loginForm) {
+    const showRolePicker = !loginParams.get("role") && !safeRedirectTarget;
+    let rolePicker = null;
+    if (showRolePicker) {
+      rolePicker = document.createElement("div");
+      rolePicker.className = "auth-role-picker";
+      rolePicker.setAttribute("role", "group");
+      rolePicker.setAttribute("aria-label", "Choose account type for new sign-ins");
+      rolePicker.innerHTML = `
+        <button type="button" data-auth-role="CLIENT" aria-pressed="${defaultRole === "CLIENT"}">Client / Brand</button>
+        <button type="button" data-auth-role="STUDENT" aria-pressed="${defaultRole === "STUDENT"}">Student / Learner</button>
+      `;
+    }
     const divider = document.createElement("div");
     divider.className = "auth-divider";
     divider.innerHTML = `<span>or</span>`;
@@ -142,6 +154,7 @@ function configureSingleAuthPanel(container, account = null) {
     `;
 
     loginForm.hidden = true;
+    if (rolePicker) loginForm.before(rolePicker);
     loginForm.before(googleButton, divider, emailToggleBtn, otpPanel);
 
     const otpReqForm = otpPanel.querySelector("#otp-request-form");
@@ -154,6 +167,23 @@ function configureSingleAuthPanel(container, account = null) {
     const otpResendBtn = otpPanel.querySelector("#otp-resend-btn");
     const otpChangeBtn = otpPanel.querySelector("#otp-change-email-btn");
     const pwdToggleBtn = otpPanel.querySelector("#auth-password-fallback-btn");
+    const regRoleSelect = registerCard.querySelector("#reg-role");
+
+    if (rolePicker) {
+      const syncRoleSelection = (nextRole) => {
+        const normalized = nextRole === "CLIENT" ? "CLIENT" : "STUDENT";
+        googleButton.dataset.role = normalized;
+        if (otpRoleSelect) otpRoleSelect.value = normalized;
+        if (regRoleSelect) regRoleSelect.value = normalized;
+        rolePicker.querySelectorAll("[data-auth-role]").forEach((btn) => {
+          btn.setAttribute("aria-pressed", String(btn.dataset.authRole === normalized));
+        });
+      };
+      rolePicker.querySelectorAll("[data-auth-role]").forEach((btn) => {
+        btn.addEventListener("click", () => syncRoleSelection(btn.dataset.authRole));
+      });
+      syncRoleSelection(defaultRole);
+    }
 
     function setOtpStatus(message, isError = false) {
       otpStatus.hidden = false;
@@ -347,15 +377,24 @@ function render(redirectOnSuccess = false) {
   }
 
   formsMount.innerHTML = "";
+  const isStaff = ["OWNER", "ADMIN", "PM", "MENTOR"].includes(currentUser.role);
+  const secondaryLinks = currentUser.role === "CLIENT"
+    ? `<a class="btn-outline-dark" href="/start-project">Start a Project</a>`
+    : isStaff
+      ? (currentUser.role === "OWNER" ? `<a class="btn-outline-dark" href="/studio-pm">Studio PM Hub</a>` : "")
+      : `<a class="btn-outline-dark" href="/academy">Browse Academy</a>
+         <a class="btn-outline-dark" href="/internships">Internships</a>`;
   signedInMount.innerHTML = `
-    <div class="portal-card">
-      <span class="role-pill">${esc(currentUser.role)}</span>
-      <h2 style="margin:12px 0 8px;font:600 26px/1.2 var(--display)">Signed in as ${esc(currentUser.name)}</h2>
+    <div class="portal-card auth-signed-in-card">
+      <div class="auth-signed-in-head">
+        <span class="role-pill">${esc(currentUser.role)}</span>
+        <span class="muted-note">Signed in</span>
+      </div>
+      <h2>${esc(currentUser.name)}</h2>
       <p class="muted-note">${esc(currentUser.email)}</p>
-      <div class="inline-actions" style="margin-top:20px">
-        <a class="btn-acid" href="${esc(safeRedirect || dest.href)}">${esc(dest.label)} &rarr;</a>
-        <a class="btn-outline-dark" href="/academy">Browse Academy</a>
-        <a class="btn-outline-dark" href="/start-project">Start a Project</a>
+      <div class="auth-signed-in-actions">
+        <a class="btn-dark" href="${esc(safeRedirect || dest.href)}">${esc(dest.label)}</a>
+        ${secondaryLinks}
         <button type="button" class="btn-outline-dark" id="auth-sign-out">Sign out</button>
       </div>
     </div>

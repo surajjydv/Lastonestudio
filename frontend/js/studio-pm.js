@@ -72,6 +72,7 @@ async function render() {
     return;
   }
 
+  const isOwnerOrAdmin = ["OWNER", "ADMIN"].includes(currentUser.role);
   const canManageProjects = ["OWNER", "ADMIN", "PM"].includes(currentUser.role);
   const canScreenTalent = currentUser.role === "MENTOR";
 
@@ -90,6 +91,8 @@ async function render() {
     activeTab = availableTabs[0].id;
   }
 
+  mount.setAttribute("aria-busy", "true");
+  mount.innerHTML = `<div class="portal-card portal-loading" role="status">Loading studio workspace&hellip;</div>`;
   try {
     const data = await api("/api/pm/overview");
     const { enquiries, projects, tasks, applications, enrollments, workflowStages, projectCategories, mentors } = data;
@@ -150,7 +153,11 @@ async function render() {
       await renderAuditTab(body);
     }
   } catch (err) {
-    mount.innerHTML = `<div class="portal-card"><p>${esc(err.message)}</p></div>`;
+    const authExpired = err.status === 401;
+    mount.innerHTML = `<div class="portal-card portal-error-state" role="alert"><p>${esc(authExpired ? "Your session expired. Sign in again to continue." : err.message)}</p><div class="inline-actions">${authExpired ? `<a class="btn-dark" href="/login?redirect=studio-pm">Sign in again</a>` : `<button type="button" class="btn-outline-dark" data-pm-retry>Retry</button>`}</div></div>`;
+    mount.querySelector("[data-pm-retry]")?.addEventListener("click", render);
+  } finally {
+    mount.setAttribute("aria-busy", "false");
   }
 }
 

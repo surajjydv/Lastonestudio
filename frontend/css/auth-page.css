@@ -235,6 +235,75 @@
   border-radius: 10px;
 }
 
+.auth-role-picker {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 6px;
+  margin-top: 12px;
+  padding: 4px;
+  background: rgb(241 243 246 / 90%);
+  border: 1px solid #e2e8f0;
+  border-radius: 11px;
+}
+
+.auth-role-picker button {
+  min-height: 36px;
+  padding: 0 10px;
+  border: 0;
+  border-radius: 8px;
+  background: transparent;
+  color: #475569;
+  font: 700 11.5px/1 var(--body);
+  cursor: pointer;
+  transition: background-color .16s ease, color .16s ease, box-shadow .16s ease;
+}
+
+.auth-role-picker button[aria-pressed="true"] {
+  background: #0f172a;
+  color: #ffffff;
+  box-shadow: 0 2px 6px rgb(15 23 42 / 14%);
+}
+
+.auth-signed-in-card {
+  display: grid;
+  gap: 10px;
+  padding: 26px 24px;
+  text-align: center;
+}
+
+.auth-signed-in-head {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  margin-inline: auto;
+}
+
+.auth-signed-in-card h2 {
+  margin: 2px 0 0;
+  color: #0f172a;
+  font: 700 clamp(22px, 4vw, 28px)/1.2 var(--display);
+}
+
+.auth-signed-in-card > .muted-note {
+  margin: 0;
+  color: #475569;
+  font-size: 13px;
+}
+
+.auth-signed-in-actions {
+  display: grid;
+  gap: 10px;
+  margin-top: 10px;
+}
+
+.auth-signed-in-actions .btn-dark,
+.auth-signed-in-actions .btn-outline-dark {
+  width: 100%;
+  min-height: 44px;
+  border-radius: 10px;
+}
+
 .auth-divider {
   display: flex;
   align-items: center;

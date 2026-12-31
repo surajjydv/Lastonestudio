@@ -287,21 +287,67 @@
 }
 .kpi-box {
   padding: 18px;
-  background: var(--white);
-  border: 1px solid #cfd5cb;
+  background: rgb(255 255 255 / 78%);
+  border: 1px solid #e2e8f0;
+  border-radius: 14px;
+  box-shadow: 0 6px 20px rgb(15 23 42 / 4%);
 }
 .kpi-box span {
   display: block;
-  color: #747d73;
-  font-size: 9px;
+  color: #64748b;
+  font-size: 10px;
   font-weight: 700;
-  letter-spacing: .12em;
+  letter-spacing: .08em;
   text-transform: uppercase;
 }
 .kpi-box strong {
   display: block;
   margin-top: 8px;
-  font: 600 28px/1.1 var(--display);
+  color: #0f172a;
+  font: 700 26px/1.1 var(--display);
+}
+
+.portal-section-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin: 0 0 18px;
+}
+.portal-section-head h2 {
+  margin: 0;
+  color: #0f172a;
+  font: 700 clamp(20px, 2.8vw, 24px)/1.25 var(--display);
+}
+
+.portal-highlight-box {
+  margin-top: 12px;
+  padding: 12px 14px;
+  background: #f4ebd9;
+  border-left: 3px solid #b8863b;
+  border-radius: 8px;
+  color: #0f172a;
+  font-size: 12px;
+}
+.portal-highlight-box strong {
+  font-size: 12px;
+}
+.portal-highlight-note {
+  background: #f8f5ee;
+  border-left-color: #9f712d;
+}
+
+.portal-loading {
+  color: #475569;
+  font-size: 13px;
+  font-weight: 600;
+}
+.portal-error-state p {
+  margin: 0;
+  color: #b91c1c;
+  font-size: 13px;
+  font-weight: 600;
 }
 
 .stack-list {
@@ -444,7 +490,10 @@
 }
 @media (max-width: 680px) {
   .portal-hero-inner { flex-direction: column; align-items: start; }
-  .catalog-grid, .kpi-row, .portal-form-row { grid-template-columns: 1fr; }
+  .catalog-grid, .portal-form-row { grid-template-columns: 1fr; }
+  .kpi-row { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
+  .kpi-box { padding: 14px; }
+  .kpi-box strong { font-size: 22px; }
 }
 
 /* Curriculum & Quiz Modal */

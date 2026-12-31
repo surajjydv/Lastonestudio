@@ -1,15 +1,15 @@
 body.admin-page {
   min-height: 100vh;
-  background: #f5f4ed;
+  background: #faf9f6;
 }
 
 .admin-topbar {
-  background: #ffffff;
-  border-bottom: 1px solid #dfe4da;
+  background: rgb(255 255 255 / 82%);
+  border-bottom: 1px solid #e6e2d8;
 }
 
 .admin-topbar-inner {
-  min-height: 76px;
+  min-height: 64px;
   display: flex;
   align-items: center;
   justify-content: space-between;
@@ -17,11 +17,11 @@ body.admin-page {
 }
 
 .admin-topbar .brand {
-  color: #17211d;
+  color: #0f172a;
 }
 
 .admin-back-link {
-  color: #405344;
+  color: #334155;
   font-size: 12px;
   font-weight: 700;
 }
@@ -40,8 +40,8 @@ body.admin-page {
   flex-wrap: wrap;
   gap: 8px;
   padding: 8px;
-  background: #ffffff;
-  border: 1px solid #dfe4da;
+  background: rgb(255 255 255 / 82%);
+  border: 1px solid #e6e2d8;
   border-radius: 14px;
 }
 
@@ -50,11 +50,11 @@ body.admin-page {
 }
 
 .admin-navigation a {
-  min-height: 42px;
+  min-height: 40px;
   display: inline-flex;
   align-items: center;
   padding: 0 15px;
-  color: #415246;
+  color: #334155;
   border-radius: 9px;
   font-size: 12px;
   font-weight: 700;
@@ -64,7 +64,7 @@ body.admin-page {
 .admin-navigation a:hover,
 .admin-navigation a[aria-current="page"] {
   color: #ffffff;
-  background: #2f4939;
+  background: #0f172a;
 }
 
 #admin-content-mount {
@@ -82,7 +82,7 @@ body.admin-page {
 .admin-page-heading .eyebrow,
 .admin-access-message .eyebrow {
   margin: 0;
-  color: #647a4a;
+  color: #9f712d;
   font-size: 10px;
   font-weight: 800;
   letter-spacing: .14em;
@@ -91,7 +91,7 @@ body.admin-page {
 .admin-page-heading h1,
 .admin-access-message h1 {
   margin: 0;
-  color: #17211d;
+  color: #0f172a;
   font: 700 clamp(32px, 5vw, 52px)/1.08 var(--display);
   letter-spacing: -.045em;
 }
@@ -100,7 +100,7 @@ body.admin-page {
 .admin-access-message > p:not(.eyebrow) {
   max-width: 68ch;
   margin: 0;
-  color: #536257;
+  color: #475569;
   font-size: 14px;
   line-height: 1.7;
 }
@@ -112,25 +112,25 @@ body.admin-page {
 }
 
 .admin-summary-card {
-  min-height: 126px;
+  min-height: 120px;
   display: flex;
   flex-direction: column;
   justify-content: space-between;
   padding: 20px;
-  background: #ffffff;
-  border: 1px solid #dfe4da;
+  background: rgb(255 255 255 / 80%);
+  border: 1px solid #e6e2d8;
   border-radius: 14px;
 }
 
 .admin-summary-card span {
-  color: #59695c;
+  color: #64748b;
   font-size: 12px;
   font-weight: 600;
 }
 
 .admin-summary-card strong {
-  color: #23332a;
-  font: 700 34px/1 var(--display);
+  color: #0f172a;
+  font: 700 32px/1 var(--display);
 }
 
 .admin-page-grid {
@@ -140,27 +140,27 @@ body.admin-page {
 }
 
 .admin-workspace-card {
-  min-height: 190px;
+  min-height: 184px;
   display: flex;
   flex-direction: column;
   align-items: flex-start;
   padding: 22px;
-  color: #23332a;
-  background: #ffffff;
-  border: 1px solid #dfe4da;
+  color: #0f172a;
+  background: rgb(255 255 255 / 80%);
+  border: 1px solid #e6e2d8;
   border-radius: 14px;
   transition: border-color .2s ease, box-shadow .2s ease, transform .2s ease;
 }
 
 .admin-workspace-card:hover {
-  border-color: #b7c8b3;
-  box-shadow: 0 14px 30px rgb(34 54 39 / 8%);
+  border-color: #d9c293;
+  box-shadow: 0 12px 26px rgb(15 23 42 / 7%);
   transform: translateY(-2px);
 }
 
 .admin-workspace-count {
-  color: #a6543b;
-  font-size: 11px;
+  color: #9f712d;
+  font-size: 12px;
   font-weight: 800;
 }
 
@@ -171,7 +171,7 @@ body.admin-page {
 
 .admin-workspace-card p {
   margin: 0;
-  color: #5b695e;
+  color: #475569;
   font-size: 12px;
   line-height: 1.65;
 }
@@ -182,7 +182,7 @@ body.admin-page {
   width: 100%;
   margin-top: auto;
   padding-top: 20px;
-  color: #496142;
+  color: #0f172a;
   font-size: 11px;
   font-weight: 700;
 }
@@ -194,7 +194,7 @@ body.admin-page {
 
 .admin-panel h2,
 .admin-access-message h1 {
-  color: #23332a;
+  color: #0f172a;
 }
 
 .admin-panel > h2,
@@ -212,14 +212,14 @@ body.admin-page {
 
 .admin-section-heading .eyebrow {
   margin: 0 0 6px;
-  color: #647a4a;
+  color: #9f712d;
   font-size: 9px;
   font-weight: 800;
   letter-spacing: .14em;
 }
 
 .admin-count {
-  color: #59695c;
+  color: #475569;
   font-size: 11px;
   font-weight: 700;
   white-space: nowrap;
@@ -316,14 +316,14 @@ body.admin-page {
 
 .admin-record-heading .eyebrow {
   margin: 0 0 6px;
-  color: #647a4a;
+  color: #9f712d;
   font-size: 9px;
   font-weight: 800;
   letter-spacing: .1em;
 }
 
 .admin-note {
-  color: #657267;
+  color: #64748b;
   font-size: 11px;
   line-height: 1.6;
 }
@@ -413,7 +413,7 @@ body.admin-page {
 
 .admin-edit-record > summary small,
 .admin-edit-label {
-  color: #647a4a;
+  color: #9f712d;
   font-size: 10px;
   font-weight: 700;
 }
@@ -478,7 +478,7 @@ body.admin-page {
 
 .owner-admin-entry .eyebrow {
   margin: 0 0 6px;
-  color: #647a4a;
+  color: #9f712d;
   font-size: 9px;
   font-weight: 800;
   letter-spacing: .14em;

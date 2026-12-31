@@ -1,4 +1,4 @@
-import { api, esc, getAuthContext, renderAuthForms, renderAuthStrip, showToast } from "./portal-common.js";
+import { api, esc, getAuthContext, renderAuthForms, renderAuthStrip, safeHttpUrl, showToast } from "./portal-common.js";
 
 const CLIENT_VISIBLE_MILESTONES = [
   "PROJECT_CREATED",
@@ -40,11 +40,13 @@ async function render() {
         await render();
       }
     });
-    dashMount.innerHTML = `<div class="portal-card"><p class="muted-note">Sign in as a Client (or click <strong>Demo Client</strong> above) to view your enquiries, quotes, and approved deliverables.</p></div>`;
+    dashMount.innerHTML = `<div class="portal-card"><p class="muted-note">${demoEnabled ? "Sign in as a Client (or click <strong>Demo Client</strong> above)" : "Sign in with a Client account"} to view your enquiries, quotes, and approved deliverables.</p><div class="inline-actions"><a class="btn-dark" href="/login?role=CLIENT&amp;redirect=client-portal">Open sign-in page</a></div></div>`;
     return;
   }
 
   authMount.innerHTML = "";
+  dashMount.setAttribute("aria-busy", "true");
+  dashMount.innerHTML = `<div class="portal-card portal-loading" role="status">Loading your projects and enquiries&hellip;</div>`;
   try {
     const [enqData, projData] = await Promise.all([api("/api/client/enquiries"), api("/api/client/projects")]);
     const enquiries = enqData.enquiries || [];
@@ -58,9 +60,9 @@ async function render() {
         <div class="kpi-box"><span>Approved Assets</span><strong>${projects.reduce((sum, p) => sum + p.approvedDeliverables.length, 0)}</strong></div>
       </div>
 
-      <div class="inline-actions" style="margin-bottom:24px">
-        <h2 style="margin:0;font:600 26px/1.2 var(--display)">Commercial Projects</h2>
-        <a class="btn-acid" href="/start-project">+ Submit New Brief</a>
+      <div class="portal-section-head">
+        <h2>Commercial Projects</h2>
+        <a class="btn-dark" href="/start-project">+ Submit New Brief</a>
       </div>
 
       <div class="stack-list" style="margin-bottom:40px">
@@ -71,7 +73,9 @@ async function render() {
         }
       </div>
 
-      <h2 style="margin:0 0 16px;font:600 26px/1.2 var(--display)">Enquiries &amp; Quotations</h2>
+      <div class="portal-section-head">
+        <h2>Enquiries &amp; Quotations</h2>
+      </div>
       <div class="stack-list">
         ${
           enquiries.length === 0
@@ -83,12 +87,14 @@ async function render() {
 
     dashMount.querySelectorAll("[data-approve-enq]").forEach((btn) => {
       btn.addEventListener("click", async () => {
+        btn.disabled = true;
         try {
           await api(`/api/client/enquiries/${btn.dataset.approveEnq}/approve`, { method: "POST" });
           showToast("Quotation approved! The studio PM will initiate production.");
           await render();
         } catch (err) {
           showToast(err.message, true);
+          btn.disabled = false;
         }
       });
     });
@@ -96,6 +102,8 @@ async function render() {
     dashMount.querySelectorAll("[data-feedback-form]").forEach((form) => {
       form.addEventListener("submit", async (e) => {
         e.preventDefault();
+        const submitBtn = form.querySelector('button[type="submit"]');
+        if (submitBtn) submitBtn.disabled = true;
         const fd = new FormData(form);
         try {
           await api(`/api/client/projects/${form.dataset.feedbackForm}/feedback`, {
@@ -109,11 +117,16 @@ async function render() {
           await render();
         } catch (err) {
           showToast(err.message, true);
+          if (submitBtn) submitBtn.disabled = false;
         }
       });
     });
   } catch (err) {
-    dashMount.innerHTML = `<div class="portal-card"><p>${esc(err.message)}</p></div>`;
+    const authExpired = err.status === 401;
+    dashMount.innerHTML = `<div class="portal-card portal-error-state" role="alert"><p>${esc(authExpired ? "Your session expired. Sign in again to continue." : err.message)}</p><div class="inline-actions">${authExpired ? `<a class="btn-dark" href="/login?role=CLIENT&amp;redirect=client-portal">Sign in again</a>` : `<button type="button" class="btn-outline-dark" data-client-retry>Retry</button>`}</div></div>`;
+    dashMount.querySelector("[data-client-retry]")?.addEventListener("click", render);
+  } finally {
+    dashMount.setAttribute("aria-busy", "false");
   }
 }
 
@@ -152,10 +165,12 @@ function renderProjectCard(project) {
             ? `<p class="muted-note">Deliverables appear here once studio quality control approves them.</p>`
             : `<ul class="module-list">
                 ${project.approvedDeliverables
-                  .map(
-                    (d) =>
-                      `<li><strong>${esc(d.title)}</strong> — <a href="${esc(d.deliverableUrl)}" target="_blank" rel="noopener" style="text-decoration:underline">${esc(d.deliverableUrl)}</a></li>`
-                  )
+                  .map((d) => {
+                    const href = safeHttpUrl(d.deliverableUrl);
+                    return href
+                      ? `<li><strong>${esc(d.title)}</strong> — <a href="${esc(href)}" target="_blank" rel="noopener noreferrer" style="text-decoration:underline">${esc(d.deliverableUrl)}</a></li>`
+                      : `<li><strong>${esc(d.title)}</strong> — ${esc(d.deliverableUrl)}</li>`;
+                  })
                   .join("")}
               </ul>`
         }
@@ -199,12 +214,12 @@ function renderEnquiryCard(enq) {
       <p class="muted-note"><strong>Services:</strong> ${esc(enq.services.join(", "))} &middot; <strong>Timeline:</strong> ${esc(enq.timeline)}</p>
       ${
         enq.quoteAmount
-          ? `<div style="margin-top:12px;padding:12px;background:#f2f5ea;border-left:3px solid #7d8f28">
-              <strong style="font-size:12px">Studio Quotation: ${esc(enq.quoteAmount)}</strong>
+          ? `<div class="portal-highlight-box">
+              <strong>Studio Quotation: ${esc(enq.quoteAmount)}</strong>
               <p class="muted-note" style="margin:4px 0 0">${esc(enq.quoteNotes)}</p>
               ${
                 enq.status === "QUOTED"
-                  ? `<div class="inline-actions"><button type="button" class="btn-acid" data-approve-enq="${enq.id}">Approve Quote &rarr;</button></div>`
+                  ? `<div class="inline-actions"><button type="button" class="btn-dark" data-approve-enq="${enq.id}">Approve Quote</button></div>`
                   : ""
               }
             </div>`
