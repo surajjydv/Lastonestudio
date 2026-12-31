@@ -560,6 +560,137 @@ export async function handleApiRequest(req, res, db, url, mailer) {
       });
     }
 
+    // --- MY PROFILE (ALL AUTHENTICATED ROLES) ---
+    if (method === "GET" && pathname === "/api/profile") {
+      if (!user) return json(res, 401, { error: "Sign in to view your profile." });
+      const row = await db
+        .prepare("SELECT id, name, email, role, skills_json, availability_hours, portfolio_url, email_verified, google_sub, password_hash, created_at FROM users WHERE id = ?")
+        .get(user.id);
+      if (!row) return json(res, 404, { error: "Account not found." });
+
+      let stats = {};
+      if (row.role === "CLIENT") {
+        const [enq, proj] = await Promise.all([
+          db.prepare("SELECT COUNT(*) AS count FROM enquiries WHERE client_user_id = ?").get(row.id),
+          db.prepare("SELECT COUNT(*) AS count FROM projects WHERE client_user_id = ?").get(row.id)
+        ]);
+        stats = { enquiries: Number(enq?.count || 0), projects: Number(proj?.count || 0) };
+      } else if (["STUDENT", "INTERN", "PROFESSIONAL"].includes(row.role)) {
+        const [enr, app, tsk] = await Promise.all([
+          db.prepare("SELECT COUNT(*) AS count FROM enrollments WHERE user_id = ?").get(row.id),
+          db.prepare("SELECT COUNT(*) AS count FROM internship_applications WHERE user_id = ?").get(row.id),
+          db.prepare("SELECT COUNT(*) AS count FROM tasks WHERE assignee_id = ?").get(row.id)
+        ]);
+        stats = {
+          enrollments: Number(enr?.count || 0),
+          applications: Number(app?.count || 0),
+          tasks: Number(tsk?.count || 0)
+        };
+      } else if (row.role === "MENTOR") {
+        const [proj, tsk] = await Promise.all([
+          db.prepare("SELECT COUNT(*) AS count FROM projects WHERE mentor_id = ?").get(row.id),
+          db.prepare("SELECT COUNT(*) AS count FROM tasks WHERE status = 'MENTOR_REVIEW'").get()
+        ]);
+        stats = { projects: Number(proj?.count || 0), pendingReviews: Number(tsk?.count || 0) };
+      } else {
+        const [proj, enq] = await Promise.all([
+          db.prepare("SELECT COUNT(*) AS count FROM projects").get(),
+          db.prepare("SELECT COUNT(*) AS count FROM enquiries WHERE status != 'CONVERTED'").get()
+        ]);
+        stats = { projects: Number(proj?.count || 0), openEnquiries: Number(enq?.count || 0) };
+      }
+
+      return json(res, 200, {
+        profile: {
+          ...formatUserRow(row),
+          emailVerified: Boolean(row.email_verified),
+          googleLinked: Boolean(row.google_sub),
+          hasPassword: Boolean(row.password_hash),
+          createdAt: row.created_at
+        },
+        stats
+      });
+    }
+
+    if (method === "PATCH" && pathname === "/api/profile") {
+      if (!user) return json(res, 401, { error: "Sign in to update your profile." });
+      const body = await readJsonBody(req);
+      const name = String(body.name || "").trim();
+      const portfolioUrl = String(body.portfolioUrl || "").trim();
+      const rawAvailability = body.availabilityHours === "" || body.availabilityHours === undefined || body.availabilityHours === null
+        ? user.availabilityHours
+        : Number(body.availabilityHours);
+
+      if (name.length < 2 || name.length > 120) {
+        return json(res, 400, { error: "Name must be between 2 and 120 characters." });
+      }
+      if (!Number.isInteger(rawAvailability) || rawAvailability < 0 || rawAvailability > 168) {
+        return json(res, 400, { error: "Availability must be a whole number between 0 and 168 hours per week." });
+      }
+      if (portfolioUrl && (portfolioUrl.length > 500 || !isValidHttpUrl(portfolioUrl))) {
+        return json(res, 400, { error: "Portfolio URL must start with http:// or https://." });
+      }
+      const rawSkills = Array.isArray(body.skills) ? body.skills : user.skills;
+      const skills = [];
+      const seen = new Set();
+      for (const item of rawSkills) {
+        const cleaned = String(item || "").trim().slice(0, 60);
+        if (!cleaned) continue;
+        const key = cleaned.toLowerCase();
+        if (seen.has(key)) continue;
+        seen.add(key);
+        skills.push(cleaned);
+        if (skills.length >= 20) break;
+      }
+
+      await db
+        .prepare("UPDATE users SET name = ?, skills_json = ?, availability_hours = ?, portfolio_url = ? WHERE id = ?")
+        .run(name, JSON.stringify(skills), rawAvailability, portfolioUrl, user.id);
+
+      const updated = await db
+        .prepare("SELECT id, name, email, role, skills_json, availability_hours, portfolio_url, email_verified, google_sub, password_hash, created_at FROM users WHERE id = ?")
+        .get(user.id);
+
+      return json(res, 200, {
+        profile: {
+          ...formatUserRow(updated),
+          emailVerified: Boolean(updated.email_verified),
+          googleLinked: Boolean(updated.google_sub),
+          hasPassword: Boolean(updated.password_hash),
+          createdAt: updated.created_at
+        }
+      });
+    }
+
+    if (method === "POST" && pathname === "/api/profile/password") {
+      if (!user) return json(res, 401, { error: "Sign in to manage your password." });
+      const body = await readJsonBody(req);
+      const currentPassword = String(body.currentPassword || "");
+      const newPassword = String(body.newPassword || "");
+      if (newPassword.length < 8 || newPassword.length > 200) {
+        return json(res, 400, { error: "New password must be between 8 and 200 characters." });
+      }
+
+      const row = await db.prepare("SELECT id, password_hash FROM users WHERE id = ?").get(user.id);
+      if (!row) return json(res, 404, { error: "Account not found." });
+      if (row.password_hash) {
+        if (!currentPassword || !(await verifyPassword(currentPassword, row.password_hash))) {
+          return json(res, 400, { error: "Current password is incorrect." });
+        }
+      }
+
+      const nextHash = await hashPassword(newPassword);
+      const session = await withTransaction(db, async () => {
+        await db.prepare("UPDATE users SET password_hash = ? WHERE id = ?").run(nextHash, user.id);
+        await db.prepare("DELETE FROM sessions WHERE user_id = ?").run(user.id);
+        return createSession(db, user.id);
+      });
+
+      return json(res, 200, { ok: true, hasPassword: true }, {
+        "Set-Cookie": sessionCookieHeader(session.token)
+      });
+    }
+
     if (method === "POST" && pathname === "/api/auth/register") {
       const body = await readJsonBody(req);
       const name = String(body.name || "").trim();

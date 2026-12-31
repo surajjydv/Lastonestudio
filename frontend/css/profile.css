@@ -1,0 +1,196 @@
+/* Shared My Profile page for all authenticated roles */
+
+.profile-summary-card {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 20px;
+  padding: 24px;
+  margin-bottom: 22px;
+  border-radius: 14px;
+}
+
+.profile-identity {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  min-width: 0;
+}
+
+.profile-avatar {
+  flex: 0 0 auto;
+  width: 56px;
+  height: 56px;
+  border-radius: 14px;
+  display: grid;
+  place-items: center;
+  background: #0f172a;
+  color: #f4ebd9;
+  font: 800 20px/1 var(--display);
+  letter-spacing: 0.04em;
+}
+
+.profile-identity-meta {
+  display: grid;
+  gap: 4px;
+  min-width: 0;
+}
+
+.profile-identity-meta h2 {
+  margin: 0;
+  color: #0f172a;
+  font: 700 clamp(20px, 2.8vw, 26px)/1.2 var(--display);
+  overflow-wrap: anywhere;
+}
+
+.profile-identity-meta p {
+  margin: 0;
+  color: #475569;
+  font-size: 13px;
+  overflow-wrap: anywhere;
+}
+
+.profile-badges {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-top: 4px;
+}
+
+.profile-quick-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+}
+
+.profile-stats-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 14px;
+  margin-bottom: 24px;
+}
+
+.profile-grid {
+  display: grid;
+  grid-template-columns: 1.2fr 0.8fr;
+  gap: 20px;
+  align-items: start;
+}
+
+.profile-card {
+  padding: 24px;
+  border-radius: 14px;
+}
+
+.profile-card h3 {
+  margin: 0 0 6px;
+  color: #0f172a;
+  font: 700 19px/1.25 var(--display);
+}
+
+.profile-card-sub {
+  margin: 0 0 18px;
+  color: #64748b;
+  font-size: 12.5px;
+  line-height: 1.55;
+}
+
+.profile-status {
+  margin: 0;
+  padding: 10px 12px;
+  border-radius: 8px;
+  font-size: 12.5px;
+  font-weight: 600;
+}
+
+.profile-status.is-error {
+  background: #fef2f2;
+  color: #b91c1c;
+  border: 1px solid #fecaca;
+}
+
+.profile-status.is-success {
+  background: #ecfdf5;
+  color: #065f46;
+  border: 1px solid #a7f3d0;
+}
+
+.profile-meta-list {
+  display: grid;
+  gap: 10px;
+  margin: 0 0 18px;
+  padding: 14px;
+  background: #faf9f6;
+  border: 1px solid #e6e2d8;
+  border-radius: 10px;
+}
+
+.profile-meta-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  font-size: 12.5px;
+}
+
+.profile-meta-row span {
+  color: #64748b;
+}
+
+.profile-meta-row strong {
+  color: #0f172a;
+  text-align: right;
+}
+
+.profile-skills-preview {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-top: 2px;
+}
+
+.profile-skill-chip {
+  display: inline-flex;
+  align-items: center;
+  padding: 4px 10px;
+  background: #f4ebd9;
+  border: 1px solid #d9c293;
+  border-radius: 999px;
+  color: #0f172a;
+  font-size: 11px;
+  font-weight: 600;
+}
+
+@media (max-width: 960px) {
+  .profile-grid {
+    grid-template-columns: 1fr;
+  }
+}
+
+@media (max-width: 680px) {
+  .profile-summary-card,
+  .profile-card {
+    padding: 18px;
+  }
+
+  .profile-stats-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 10px;
+  }
+
+  .profile-quick-actions {
+    width: 100%;
+  }
+
+  .profile-quick-actions a,
+  .profile-quick-actions button {
+    flex: 1 1 0;
+    min-width: 0;
+  }
+
+  .profile-card .portal-field input,
+  .profile-card .portal-field textarea {
+    font-size: 16px;
+  }
+}

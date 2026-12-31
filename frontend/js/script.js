@@ -545,6 +545,15 @@ if (!document.body.classList.contains("auth-only-page")) {
             ? "Studio PM Hub"
             : "Student Portal";
 
+      document.querySelectorAll(".nav-dropdown-panel").forEach((dropdown) => {
+        if (!dropdown.querySelector('a[href="/profile"]')) {
+          const profileLink = document.createElement("a");
+          profileLink.href = "/profile";
+          profileLink.textContent = "My Profile";
+          dropdown.prepend(profileLink);
+        }
+      });
+
       document.querySelectorAll('a[href="/login"], a[href^="/login?"]').forEach((link) => {
         const dropdown = link.closest(".nav-dropdown-panel");
         if (dropdown) {

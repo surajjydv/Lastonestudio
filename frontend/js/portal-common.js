@@ -114,6 +114,7 @@ export function renderAuthStrip(container, user, { allowedRoles = [], demoEnable
         ${showDemoBtn("MENTOR", "Demo Mentor")}
         ${showDemoBtn("PM", "Demo Studio PM")}
         ${showDemoBtn("ADMIN", "Demo Admin")}
+        ${user && !/^\/profile(?:\.html)?$/i.test(window.location.pathname) ? `<a class="btn-outline" href="/profile">My Profile</a>` : ""}
         ${user ? `<button type="button" class="btn-coral" id="portal-logout-btn">Sign out</button>` : ""}
       </div>
     </div>

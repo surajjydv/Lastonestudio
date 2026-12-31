@@ -9,6 +9,7 @@ Disallow: /forgot-password
 Disallow: /reset-password
 Disallow: /new-password
 Disallow: /thank-you
+Disallow: /profile
 
 Sitemap: https://www.lastonestudio.com/sitemap.xml
 # LLMs: https://www.lastonestudio.com/llms.txt

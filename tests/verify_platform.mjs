@@ -320,7 +320,7 @@ test("Service enquiries keep item, pillar, and package selections on dedicated U
 });
 
 test("Static pages serve 200 and internal files are blocked", async (t) => {
-  const { server, db, baseUrl } = await startTestServer();
+  const { server, db, baseUrl, mailbox } = await startTestServer();
   t.after(() => {
     server.close();
     db.close();
@@ -444,7 +444,7 @@ test("Static pages serve 200 and internal files are blocked", async (t) => {
 });
 
 test("Catalog exposes 24 Academy courses and 12 Internship tracks", async (t) => {
-  const { server, db, baseUrl } = await startTestServer();
+  const { server, db, baseUrl, mailbox } = await startTestServer();
   t.after(() => {
     server.close();
     db.close();
@@ -518,7 +518,7 @@ test("Catalog exposes 24 Academy courses and 12 Internship tracks", async (t) =>
 });
 
 test("Curriculum admin drafts, publishes, validates, and keeps answers private", async (t) => {
-  const { server, db, baseUrl } = await startTestServer();
+  const { server, db, baseUrl, mailbox } = await startTestServer();
   t.after(() => {
     server.close();
     db.close();
@@ -737,7 +737,7 @@ test("Google sign-in clearly reports when OAuth credentials are not configured",
   delete process.env.GOOGLE_CLIENT_SECRET;
   delete process.env.GOOGLE_REDIRECT_URI;
 
-  const { server, db, baseUrl } = await startTestServer();
+  const { server, db, baseUrl, mailbox } = await startTestServer();
   t.after(() => {
     server.close();
     db.close();
@@ -759,7 +759,7 @@ test("Google OAuth state keeps only safe local return paths", async (t) => {
     clientSecret: process.env.GOOGLE_CLIENT_SECRET,
     redirectUri: process.env.GOOGLE_REDIRECT_URI
   };
-  const { server, db, baseUrl } = await startTestServer();
+  const { server, db, baseUrl, mailbox } = await startTestServer();
   process.env.GOOGLE_CLIENT_ID = "test-google-client";
   process.env.GOOGLE_CLIENT_SECRET = "test-google-secret";
   process.env.GOOGLE_REDIRECT_URI = `${baseUrl}/api/auth/google/callback`;
@@ -922,7 +922,7 @@ test("Pathway A & Pathway B operate independently with role-gated evaluation", a
 });
 
 test("Full commercial workflow, confidentiality guard, revision loop & client isolation", async (t) => {
-  const { server, db, baseUrl } = await startTestServer();
+  const { server, db, baseUrl, mailbox } = await startTestServer();
   t.after(() => {
     server.close();
     db.close();
@@ -1113,7 +1113,7 @@ test("Every HTML page loads the support chat", () => {
 });
 
 test("Security: case-insensitive path blocking, malformed URI, CSRF, and logout invalidation", async (t) => {
-  const { server, db, baseUrl } = await startTestServer();
+  const { server, db, baseUrl, mailbox } = await startTestServer();
   t.after(() => {
     server.close();
     db.close();
@@ -1483,7 +1483,7 @@ test("RBAC: OWNER bootstrap, ADMIN boundaries, PM vs MENTOR separation, escalati
 });
 
 test("Client Service Marketplace: /api/services catalog, INR pricing, and selectedPackage booking", async (t) => {
-  const { server, db, baseUrl } = await startTestServer();
+  const { server, db, baseUrl, mailbox } = await startTestServer();
   t.after(() => {
     server.close();
     db.close();
@@ -1650,4 +1650,94 @@ test("Client Service Marketplace: /api/services catalog, INR pricing, and select
     /Constituency\/district: Lucknow/.test(enquiry.description) &&
     /transparent campaign expenditure records/.test(enquiry.description)
   ));
+});
+
+test("My Profile: serves /profile for all roles, validates edits, ignores role tampering, and updates password safely", async (t) => {
+  const { server, db, baseUrl, mailbox } = await startTestServer();
+  t.after(() => {
+    server.close();
+    db.close();
+  });
+
+  // Static clean route serves 200, .html redirects 308 -> /profile
+  const profilePage = await req(baseUrl, "/profile");
+  assert.equal(profilePage.status, 200);
+  assert.match(profilePage.text, /id="profile-mount"/);
+  const legacyRes = await fetch(`${baseUrl}/profile.html`, { redirect: "manual" });
+  assert.equal(legacyRes.status, 308);
+  assert.equal(legacyRes.headers.get("location"), "/profile");
+
+  // Unauthenticated access rejected
+  assert.equal((await req(baseUrl, "/api/profile")).status, 401);
+  assert.equal((await req(baseUrl, "/api/profile", { method: "PATCH", body: { name: "Anon" } })).status, 401);
+  assert.equal((await req(baseUrl, "/api/profile/password", { method: "POST", body: { newPassword: "password123" } })).status, 401);
+
+  // Authenticated profile read works across roles
+  for (const role of ["CLIENT", "STUDENT", "MENTOR", "PM"]) {
+    const auth = await req(baseUrl, "/api/auth/demo", { method: "POST", body: { role } });
+    assert.equal(auth.status, 200);
+    const prof = await req(baseUrl, "/api/profile", { cookie: auth.cookie });
+    assert.equal(prof.status, 200);
+    assert.equal(prof.json.profile.role, role);
+    assert.equal(typeof prof.json.stats, "object");
+  }
+
+  // Register a verified user to test PATCH + password rotation
+  const userAuth = await registerAndVerify(baseUrl, mailbox, {
+    name: "Profile Tester",
+    email: "profile.tester@example.com",
+    password: "OldPassword123!",
+    role: "STUDENT",
+    skills: ["Editing"]
+  });
+  assert.equal(userAuth.status, 201);
+
+  // Reject invalid portfolio URL
+  const badUrl = await req(baseUrl, "/api/profile", {
+    method: "PATCH",
+    cookie: userAuth.cookie,
+    body: { name: "Profile Tester", portfolioUrl: "javascript:alert(1)" }
+  });
+  assert.equal(badUrl.status, 400);
+
+  // Valid update ignores role/email tamper attempts and dedupes skills
+  const updated = await req(baseUrl, "/api/profile", {
+    method: "PATCH",
+    cookie: userAuth.cookie,
+    body: {
+      name: "Profile Tester Updated",
+      role: "OWNER",
+      email: "hijack@example.com",
+      skills: ["Color Grading", "color grading", "Motion Graphics"],
+      availabilityHours: 32,
+      portfolioUrl: "https://example.com/reel"
+    }
+  });
+  assert.equal(updated.status, 200);
+  assert.equal(updated.json.profile.name, "Profile Tester Updated");
+  assert.equal(updated.json.profile.role, "STUDENT");
+  assert.equal(updated.json.profile.email, "profile.tester@example.com");
+  assert.deepEqual(updated.json.profile.skills, ["Color Grading", "Motion Graphics"]);
+  assert.equal(updated.json.profile.availabilityHours, 32);
+  assert.equal(updated.json.profile.portfolioUrl, "https://example.com/reel");
+
+  // Wrong current password rejected
+  const wrongPwd = await req(baseUrl, "/api/profile/password", {
+    method: "POST",
+    cookie: userAuth.cookie,
+    body: { currentPassword: "WrongPassword!", newPassword: "NewPassword456!" }
+  });
+  assert.equal(wrongPwd.status, 400);
+
+  // Valid password change issues fresh session and invalidates old session
+  const oldCookie = userAuth.cookie;
+  const pwdChanged = await req(baseUrl, "/api/profile/password", {
+    method: "POST",
+    cookie: oldCookie,
+    body: { currentPassword: "OldPassword123!", newPassword: "NewPassword456!" }
+  });
+  assert.equal(pwdChanged.status, 200);
+  assert.notEqual(pwdChanged.cookie, oldCookie);
+  assert.equal((await req(baseUrl, "/api/profile", { cookie: oldCookie })).status, 401);
+  assert.equal((await req(baseUrl, "/api/profile", { cookie: pwdChanged.cookie })).status, 200);
 });

@@ -1,0 +1,91 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="theme-color" content="#0f172a" />
+    <meta name="robots" content="noindex, nofollow" />
+    <meta name="description" content="Manage your LAST ONE STUDIO account, profile details, skills, portfolio link, and password." />
+    <title>My Profile — LAST ONE STUDIO</title>
+    <link rel="icon" type="image/svg+xml" href="favicon.svg" />
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&family=Manrope:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
+    <link rel="stylesheet" href="css/styles.css" />
+    <link rel="stylesheet" href="css/production-pages.css" />
+    <link rel="stylesheet" href="css/portal.css" />
+    <link rel="stylesheet" href="css/light-theme.css" />
+    <link rel="stylesheet" href="css/profile.css" />
+  </head>
+  <body class="profile-page">
+    <a class="skip-link" href="#main">Skip to content</a>
+    <header class="site-header" id="top">
+      <a class="brand" href="/"><span class="brand-mark" aria-hidden="true"><i></i><i></i><i></i></span><span class="brand-name">LAST ONE<span>STUDIO</span></span></a>
+      <button class="menu-toggle" type="button" aria-expanded="false" aria-controls="primary-nav" aria-label="Open menu"><span></span><span></span></button>
+      <nav class="primary-nav" id="primary-nav" aria-label="Main navigation">
+        <a href="/">Home</a>
+        <a href="/political">Political PR</a>
+        <a href="/software-development">Software &amp; Web</a>
+        <a href="/services">Our Services</a>
+        <a href="/packages">Packages</a>
+        <a href="/portfolio">Portfolio</a>
+        <a href="/academy">Academy</a>
+        <a href="/internships">Internships</a>
+        <details class="nav-dropdown">
+          <summary>Portals</summary>
+          <div class="nav-dropdown-panel">
+            <a href="/profile" aria-current="page">My Profile</a>
+            <a href="/login">Sign in / Register</a>
+            <a href="/client-portal">Client Portal</a>
+            <a href="/student-portal">Student &amp; Intern Portal</a>
+            <a href="/studio-pm">Studio PM Hub</a>
+          </div>
+        </details>
+        <a class="nav-cta" href="/start-project">Start a project</a>
+      </nav>
+    </header>
+
+    <main id="main">
+      <section class="portal-hero" aria-labelledby="page-title">
+        <div class="wrap portal-hero-inner">
+          <div>
+            <p class="eyebrow light-eyebrow"><span>ACCOUNT</span> Personal Workspace</p>
+            <h1 id="page-title">My<br /><em>Profile.</em></h1>
+          </div>
+          <p class="portal-hero-sub">Update your name, skills, weekly availability, portfolio link, and account password from one place.</p>
+        </div>
+      </section>
+
+      <section class="portal-shell">
+        <div class="wrap">
+          <div id="auth-strip-mount"></div>
+          <div id="profile-mount" aria-live="polite">
+            <div class="portal-card portal-loading" role="status">Loading your profile&hellip;</div>
+          </div>
+        </div>
+      </section>
+    </main>
+
+    <footer class="site-footer">
+      <div class="wrap footer-top">
+        <a class="brand footer-brand" href="/"><span class="brand-mark" aria-hidden="true"><i></i><i></i><i></i></span><span class="brand-name">LAST ONE<span>STUDIO</span></span></a>
+        <p>Film, image &amp; sound.<br />Craft passed forward.<span class="footer-description">Film production, commercials, photography and digital creative - from first brief to final delivery.</span></p>
+        <div class="footer-links">
+          <a href="/academy">Academy</a>
+          <a href="/internships">Internships</a>
+          <a href="/client-portal">Client Portal</a>
+          <a href="/student-portal">Student Portal</a>
+          <a href="/studio-pm">Studio PM Hub</a>
+          <a href="/start-project">Start a project</a>
+          <a href="/political">Political PR</a>
+          <a href="/software-development">Software &amp; Web</a>
+        </div>
+        <a class="back-top" href="#top">Back to top <span aria-hidden="true">&uarr;</span></a>
+      </div>
+      <div class="wrap footer-bottom"><span>&copy; <span id="year"></span> Last One Studio.</span><span>Account &amp; Profile Settings</span></div>
+    </footer>
+
+    <script src="js/script.js"></script>
+    <script type="module" src="js/profile.js"></script>
+  </body>
+</html>
