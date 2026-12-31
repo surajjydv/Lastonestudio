@@ -118,6 +118,18 @@ export async function createAppServer({ dbPath = process.env.DB_PATH, mailer = s
       return handleAdminPageRequest(req, res, db);
     }
 
+    const lowerOriginalPath = safePath.toLowerCase();
+    // Redirect *.html to clean URLs (except Google site verification files).
+    if (/^\/[a-z0-9-]+\.html$/i.test(safePath) && !/^\/google[a-z0-9]+\.html$/i.test(safePath)) {
+      const cleanTarget = lowerOriginalPath === "/index.html" ? "/" : safePath.slice(0, -5);
+      res.writeHead(308, {
+        Location: `${cleanTarget}${reqUrl.search}`,
+        "Cache-Control": "public, max-age=300",
+        ...SECURITY_HEADERS
+      });
+      return res.end();
+    }
+
     if (safePath === "/") safePath = "/index.html";
     const lowerPath = safePath.toLowerCase();
 
@@ -134,7 +146,9 @@ export async function createAppServer({ dbPath = process.env.DB_PATH, mailer = s
     const assetPath =
       !safePath.slice(1).includes("/") && [".css", ".js"].includes(extension)
         ? `/${extension.slice(1)}${safePath}`
-        : safePath;
+        : !extension && /^\/[a-z0-9-]+$/i.test(safePath)
+          ? `${safePath}.html`
+          : safePath;
     const resolved = path.resolve(FRONTEND_DIR, `.${assetPath}`);
     if (!resolved.startsWith(FRONTEND_PREFIX)) {
       res.writeHead(403, { "Content-Type": "text/plain; charset=utf-8", ...SECURITY_HEADERS });

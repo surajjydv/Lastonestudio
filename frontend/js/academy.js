@@ -36,9 +36,9 @@ async function enrollCourse(courseId) {
     showToast("Sign in to enroll. Redirecting to login...", true);
     const params = new URLSearchParams({
       role: "STUDENT",
-      redirect: `academy.html?enroll=${encodeURIComponent(courseId)}`
+      redirect: `/academy?enroll=${encodeURIComponent(courseId)}`
     });
-    window.location.assign(`login.html?${params.toString()}`);
+    window.location.assign(`/login?${params.toString()}`);
     return;
   }
   try {
@@ -153,13 +153,13 @@ function renderCatalog() {
             <div class="inline-actions" style="margin:0">
               ${
                 isEnrolled && ["STUDENT", "INTERN", "PROFESSIONAL"].includes(currentUser?.role)
-                  ? '<a class="btn-acid" href="student-portal.html">Continue &rarr;</a>'
+                  ? '<a class="btn-acid" href="/student-portal">Continue &rarr;</a>'
                   : isFree && !isEnrolled
                   ? `<button type="button" class="btn-acid" data-enroll-id="${course.id}">Enroll Free</button>`
                   : ""
               }
               ${hasLessons ? `<button type="button" class="btn-outline-dark" data-open-course="${course.id}">Chapters &amp; Quiz</button>` :
-                !currentUser ? '<a class="btn-outline-dark" href="login.html?redirect=academy.html">Sign in to access lessons</a>' : ""}
+                !currentUser ? '<a class="btn-outline-dark" href="/login?redirect=academy">Sign in to access lessons</a>' : ""}
             </div>
             ${hasLessons ? `<span class="muted-note">${course.modules.length} ch &middot; ${course.quiz.length}Q</span>` : ""}
           </div>

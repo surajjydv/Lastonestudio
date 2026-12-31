@@ -17,7 +17,7 @@ const authGate = document.querySelector("#application-auth-gate");
 const eligibleApplicantRoles = ["STUDENT", "INTERN", "PROFESSIONAL"];
 
 function getApplicationTarget(trackId = select.value) {
-  const target = new URL("internships.html", window.location.origin);
+  const target = new URL("/internships", window.location.origin);
   const requestedTrackId = trackId || new URLSearchParams(window.location.search).get("trackId");
   if (requestedTrackId) target.searchParams.set("trackId", requestedTrackId);
   target.hash = "apply-section";
@@ -30,7 +30,7 @@ function getLoginUrl(trackId = select.value, switchAccount = false) {
     redirect: getApplicationTarget(trackId)
   });
   if (switchAccount) params.set("switch", "1");
-  return `login.html?${params.toString()}`;
+  return `/login?${params.toString()}`;
 }
 
 function renderIdentity() {

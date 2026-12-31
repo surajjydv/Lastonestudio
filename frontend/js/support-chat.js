@@ -1,7 +1,7 @@
 const CHAT_API = "/api/support/chat";
 const MAX_MESSAGES = 8;
 
-const LINKABLE_PATHS = /(index\.html#contact|start-project\.html|services\.html|packages\.html|academy\.html|internships\.html|portfolio\.html|about\.html|login\.html|client-portal\.html|student-portal\.html|studio-pm\.html|political-campaign-run\.html|service-enquiry\.html)/g;
+const LINKABLE_PATHS = /(\/#contact|\/start-project|\/services|\/packages|\/academy|\/internships|\/portfolio|\/about|\/login|\/client-portal|\/student-portal|\/studio-pm|\/political-campaign-run|\/political|\/software-development|\/service-enquiry|\/faq|index\.html#contact|start-project\.html|services\.html|packages\.html|academy\.html|internships\.html|portfolio\.html|about\.html|login\.html|client-portal\.html|student-portal\.html|studio-pm\.html|political-campaign-run\.html|service-enquiry\.html)/g;
 
 function createElement(tag, className, text) {
   const element = document.createElement(tag);
@@ -147,10 +147,10 @@ function initializeSupportChat() {
   const shortcuts = createElement("nav", "support-chat-shortcuts");
   shortcuts.setAttribute("aria-label", "Useful studio links");
   [
-    ["Services", "services.html"],
-    ["Academy", "academy.html"],
-    ["Internships", "internships.html"],
-    ["Contact", "index.html#contact"]
+    ["Services", "/services"],
+    ["Academy", "/academy"],
+    ["Internships", "/internships"],
+    ["Contact", "/#contact"]
   ].forEach(([label, href]) => {
     const link = createElement("a", "", label);
     link.href = href;
@@ -217,7 +217,7 @@ function initializeSupportChat() {
       status.textContent = payload.notice || (payload.mode === "ai" ? "Answered with Gemini AI." : "Quick-help mode.");
     } catch (error) {
       typingIndicator.remove();
-      await typeAssistantReply(messages, "I couldn't get an answer just now. Please try again or use index.html#contact to reach the studio.");
+      await typeAssistantReply(messages, "I couldn't get an answer just now. Please try again or use /#contact to reach the studio.");
       status.textContent = error.message;
     } finally {
       isSending = false;

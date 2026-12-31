@@ -28,7 +28,7 @@ async function render() {
 
   const mount = document.querySelector("#pm-dashboard-mount");
   if (isAdminRoute && !["OWNER", "ADMIN"].includes(currentUser?.role)) {
-    window.location.replace("/studio-pm.html");
+    window.location.replace("/studio-pm");
     return;
   }
   if (!currentUser || !["OWNER", "ADMIN", "PM", "MENTOR"].includes(currentUser.role)) {
@@ -102,7 +102,7 @@ async function render() {
             <h2 id="owner-admin-title">Admin management</h2>
             <p class="muted-note">Manage users, enquiries, services, courses, and internship tracks from their separate pages.</p>
           </div>
-          <a class="btn-dark" href="admin-dashboard.html">Open admin dashboard &rarr;</a>
+          <a class="btn-dark" href="/admin-dashboard">Open admin dashboard &rarr;</a>
         </section>
       ` : ""}
       <div class="kpi-row">

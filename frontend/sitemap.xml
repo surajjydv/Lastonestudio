@@ -1,23 +1,23 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">
-  <url><loc>https://lastonestudio.com/</loc><priority>1.0</priority></url>
-  <url><loc>https://lastonestudio.com/services.html</loc><priority>0.9</priority></url>
-  <url><loc>https://lastonestudio.com/packages.html</loc><priority>0.9</priority></url>
-  <url><loc>https://lastonestudio.com/political.html</loc><changefreq>weekly</changefreq><priority>0.9</priority></url>
-  <url><loc>https://lastonestudio.com/political-campaign-run.html</loc><priority>0.9</priority></url>
-  <url><loc>https://lastonestudio.com/portfolio.html</loc><priority>0.8</priority></url>
-  <url><loc>https://lastonestudio.com/about.html</loc><priority>0.8</priority></url>
-  <url><loc>https://lastonestudio.com/academy.html</loc><priority>0.8</priority></url>
-  <url><loc>https://lastonestudio.com/internships.html</loc><priority>0.8</priority></url>
-  <url><loc>https://lastonestudio.com/faq.html</loc><priority>0.8</priority></url>
-  <url><loc>https://lastonestudio.com/start-project.html</loc><priority>0.8</priority></url>
-  <url><loc>https://lastonestudio.com/film-production.html</loc><priority>0.7</priority></url>
-  <url><loc>https://lastonestudio.com/commercial-production.html</loc><priority>0.7</priority></url>
-  <url><loc>https://lastonestudio.com/photography-videography.html</loc><priority>0.7</priority></url>
-  <url><loc>https://lastonestudio.com/post-production.html</loc><priority>0.7</priority></url>
-  <url><loc>https://lastonestudio.com/digital-creative.html</loc><priority>0.7</priority></url>
+  <url><loc>https://www.lastonestudio.com/</loc><priority>1.0</priority></url>
+  <url><loc>https://www.lastonestudio.com/services</loc><priority>0.9</priority></url>
+  <url><loc>https://www.lastonestudio.com/packages</loc><priority>0.9</priority></url>
+  <url><loc>https://www.lastonestudio.com/political</loc><changefreq>weekly</changefreq><priority>0.9</priority></url>
+  <url><loc>https://www.lastonestudio.com/political-campaign-run</loc><priority>0.9</priority></url>
+  <url><loc>https://www.lastonestudio.com/portfolio</loc><priority>0.8</priority></url>
+  <url><loc>https://www.lastonestudio.com/about</loc><priority>0.8</priority></url>
+  <url><loc>https://www.lastonestudio.com/academy</loc><priority>0.8</priority></url>
+  <url><loc>https://www.lastonestudio.com/internships</loc><priority>0.8</priority></url>
+  <url><loc>https://www.lastonestudio.com/faq</loc><priority>0.8</priority></url>
+  <url><loc>https://www.lastonestudio.com/start-project</loc><priority>0.8</priority></url>
+  <url><loc>https://www.lastonestudio.com/film-production</loc><priority>0.7</priority></url>
+  <url><loc>https://www.lastonestudio.com/commercial-production</loc><priority>0.7</priority></url>
+  <url><loc>https://www.lastonestudio.com/photography-videography</loc><priority>0.7</priority></url>
+  <url><loc>https://www.lastonestudio.com/post-production</loc><priority>0.7</priority></url>
+  <url><loc>https://www.lastonestudio.com/digital-creative</loc><priority>0.7</priority></url>
   <url>
-    <loc>https://lastonestudio.com/software-development.html</loc>
+    <loc>https://www.lastonestudio.com/software-development</loc>
     <changefreq>weekly</changefreq>
     <priority>0.9</priority>
   </url>

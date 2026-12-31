@@ -302,7 +302,8 @@ function getSafeOAuthReturnPath(value) {
       target.origin !== "http://localhost" ||
       target.username ||
       target.password ||
-      !/^\/[a-z0-9-]+\.html$/i.test(target.pathname)
+      !/^\/(?:[a-z0-9-]+(?:\.html)?)?$/i.test(target.pathname) ||
+      /^\/(?:admin|google[a-z0-9]+\.html)$/i.test(target.pathname)
     ) return "";
     return `${target.pathname}${target.search}${target.hash}`;
   } catch {
@@ -894,7 +895,7 @@ export async function handleApiRequest(req, res, db, url, mailer) {
       if (result.verifyMailbox) return json(res, 403, { error: "Use email sign-in to verify this mailbox." }, { "Set-Cookie": clearStateCookie });
       if (result.forbidden) return json(res, 403, { error: "Use your studio account sign-in method." }, { "Set-Cookie": clearStateCookie });
       if (result.conflict) return json(res, 409, { error: "This email is already linked to another Google account." }, { "Set-Cookie": clearStateCookie });
-      const redirectPath = returnPath || (result.account.role === "CLIENT" ? "/client-portal.html" : "/student-portal.html");
+      const redirectPath = returnPath || (result.account.role === "CLIENT" ? "/client-portal" : "/student-portal");
       const baseUrl = process.env.APP_BASE_URL || new URL(process.env.GOOGLE_REDIRECT_URI).origin;
       res.writeHead(302, {
         Location: new URL(redirectPath, baseUrl).toString(),
@@ -1019,13 +1020,13 @@ export async function handleApiRequest(req, res, db, url, mailer) {
           terms: track.compensation_terms
         })),
         pages: {
-          services: "services.html",
-          pricing: "packages.html",
-          campaigns: "political-campaign-run.html",
-          academy: "academy.html",
-          internships: "internships.html",
-          contact: "index.html#contact",
-          enquiry: "service-enquiry.html"
+          services: "/services",
+          pricing: "/packages",
+          campaigns: "/political-campaign-run",
+          academy: "/academy",
+          internships: "/internships",
+          contact: "/#contact",
+          enquiry: "/service-enquiry"
         }
       };
       return json(res, 200, await generateSupportChatReply(messages, publicContext));

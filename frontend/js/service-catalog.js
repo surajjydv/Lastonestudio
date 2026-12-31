@@ -542,7 +542,7 @@ export const AGENCY_SERVICE_PILLARS = [
     seoTitle: "Digital PR & Personal Branding Services | Last One Studio",
     seoDescription: "Personal branding, digital PR, profile optimization, reputation support and creator collaborations from Last One Studio.",
     featured: true,
-    detailHref: "service-detail.html?service=digital-pr",
+    detailHref: "/service-detail?service=digital-pr",
     projectType: "Digital PR & Personal Branding",
     serviceItemIds: ["pr-media-relations", "personal-branding", "brand-design-youtube"],
     capabilities: [
@@ -571,7 +571,7 @@ export const AGENCY_SERVICE_PILLARS = [
     seoTitle: "Political PR & Campaign Management | Last One Studio",
     seoDescription: "Political leader branding, campaign creative production, authorized Meta ad setup and campaign PR support.",
     featured: true,
-    detailHref: "political-campaign-run.html",
+    detailHref: "/political-campaign-run",
     projectType: "Political / Election Campaign",
     serviceItemIds: [
       "political-campaign-run",
@@ -607,7 +607,7 @@ export const AGENCY_SERVICE_PILLARS = [
     seoTitle: "Meta Ads & Performance Marketing Services | Last One Studio",
     seoDescription: "Facebook and Instagram advertising, lead generation, campaign optimization and performance reporting.",
     featured: true,
-    detailHref: "service-detail.html?service=meta-ads-performance",
+    detailHref: "/service-detail?service=meta-ads-performance",
     projectType: "Meta Ads & Performance Marketing",
     serviceItemIds: ["ads-management", "brand-campaign-run"],
     capabilities: [
@@ -636,7 +636,7 @@ export const AGENCY_SERVICE_PILLARS = [
     seoTitle: "Brand & Product Growth Services | Last One Studio",
     seoDescription: "Product launch campaigns, e-commerce marketing, brand awareness, product photography and growth strategy.",
     featured: true,
-    detailHref: "service-detail.html?service=brand-product-growth",
+    detailHref: "/service-detail?service=brand-product-growth",
     projectType: "Brand & Product Growth",
     serviceItemIds: ["product-growth-campaign", "growth-studio-combo", "photography-session", "ad-production-basic"],
     capabilities: [
@@ -665,7 +665,7 @@ export const AGENCY_SERVICE_PILLARS = [
     seoTitle: "Content Production & Creative Media | Last One Studio",
     seoDescription: "Professional video shoots, Reels, YouTube editing, promotional films, photography, motion graphics and design.",
     featured: true,
-    detailHref: "service-detail.html?service=content-production",
+    detailHref: "/service-detail?service=content-production",
     projectType: "Content Production & Creative Media",
     serviceItemIds: ["reels-editing", "youtube-editing", "video-shoot-half", "ad-production-basic", "photography-session", "political-campaign-video-production"],
     capabilities: [
@@ -694,7 +694,7 @@ export const AGENCY_SERVICE_PILLARS = [
     seoTitle: "Social Media Management Services | Last One Studio",
     seoDescription: "Instagram, Facebook and YouTube management, content calendars, publishing coordination and monthly analytics.",
     featured: false,
-    detailHref: "service-detail.html?service=social-media-management",
+    detailHref: "/service-detail?service=social-media-management",
     projectType: "Social Media Management",
     serviceItemIds: ["social-media-monthly", "political-social-media-management"],
     capabilities: [
@@ -723,7 +723,7 @@ export const AGENCY_SERVICE_PILLARS = [
     seoTitle: "Influencer & Creator Marketing Services | Last One Studio",
     seoDescription: "Influencer discovery, creator collaborations, sponsored-content coordination and campaign performance tracking.",
     featured: false,
-    detailHref: "service-detail.html?service=influencer-creator-marketing",
+    detailHref: "/service-detail?service=influencer-creator-marketing",
     projectType: "Influencer & Creator Marketing",
     serviceItemIds: ["influencer-creator-marketing"],
     capabilities: [
@@ -751,7 +751,7 @@ export function buildServiceEnquiryUrl({ itemId = "", pillarId = "", packageName
   else if (pillarId) params.set("pillar", pillarId);
   if (packageName) params.set("pkg", packageName);
   if (estimate) params.set("estimate", estimate);
-  return `service-enquiry.html?${params.toString()}`;
+  return `/service-enquiry?${params.toString()}`;
 }
 
 export const SERVICE_PACKAGES = [

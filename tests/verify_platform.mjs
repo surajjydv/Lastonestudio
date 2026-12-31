@@ -175,7 +175,7 @@ test("Support chat provides transparent quick help when no Gemini key is configu
 
   assert.equal(requestMade, false);
   assert.equal(result.mode, "quick-help");
-  assert.match(result.reply, /index\.html#contact/);
+  assert.match(result.reply, /\/#contact/);
   assert.match(result.notice, /not configured/);
 });
 
@@ -227,7 +227,7 @@ test("Support chat endpoint validates turns and answers with public catalog data
     });
     assert.equal(response.status, 200);
     assert.equal(response.json.mode, "quick-help");
-    assert.match(response.json.reply, /services\.html/);
+    assert.match(response.json.reply, /\/services/);
 
     const invalid = await req(app.baseUrl, "/api/support/chat", {
       method: "POST",
@@ -295,7 +295,7 @@ test("Political campaign pricing renders the centralized package tiers and servi
     assert.ok(addOnHtml.includes(service.priceLabel));
   }
   assert.ok(addOnHtml.includes("Starting at ₹17,777 / month"));
-  assert.match(addOnHtml, /service-enquiry\.html\?item=/);
+  assert.match(addOnHtml, /\/service-enquiry\?item=/);
 });
 
 test("Service enquiries keep item, pillar, and package selections on dedicated URLs", () => {
@@ -304,7 +304,7 @@ test("Service enquiries keep item, pillar, and package selections on dedicated U
     packageName: "Meta & Google Ads Management",
     estimate: "Starting at ₹10,000 / month"
   }), "https://studio.test");
-  assert.equal(itemUrl.pathname, "/service-enquiry.html");
+  assert.equal(itemUrl.pathname, "/service-enquiry");
   assert.equal(itemUrl.searchParams.get("item"), "ads-management");
   assert.equal(itemUrl.searchParams.get("pillar"), null);
   assert.equal(itemUrl.searchParams.get("pkg"), "Meta & Google Ads Management");
@@ -428,7 +428,7 @@ test("Static pages serve 200 and internal files are blocked", async (t) => {
   const serviceEnquiryPage = await req(baseUrl, "/service-enquiry.html");
   assert.match(serviceEnquiryPage.text, /id="service-enquiry-form"/);
   assert.match(serviceEnquiryPage.text, /One service per enquiry\./);
-  assert.match(serviceEnquiryPage.text, /href="packages\.html">Custom Package Builder/);
+  assert.match(serviceEnquiryPage.text, /href="\/packages">Custom Package Builder/);
   assert.doesNotMatch(serviceEnquiryPage.text, /name="services"/);
 
   for (const blocked of [
@@ -1080,14 +1080,18 @@ test("Full commercial workflow, confidentiality guard, revision loop & client is
 
 test("All local HTML href and src targets exist on disk", () => {
   const frontendDir = path.join(process.cwd(), "frontend");
-  const htmlFiles = fs.readdirSync(frontendDir).filter((f) => f.endsWith(".html"));
+  const htmlFiles = fs.readdirSync(frontendDir).filter((f) => f.endsWith(".html") && !/^google[a-z0-9]+\.html$/i.test(f));
   const missing = [];
   for (const file of htmlFiles) {
     const content = fs.readFileSync(path.join(frontendDir, file), "utf8");
     assert.match(content, /<link rel="stylesheet" href="css\/light-theme\.css"\s*\/?>/, `${file} should load the site-wide light theme`);
     for (const match of content.matchAll(/(?:href|src)="([^"#?]+)"/g)) {
       const target = match[1];
-      if (!target.startsWith("http") && !target.startsWith("mailto:") && !fs.existsSync(path.join(frontendDir, target))) {
+      if (target.startsWith("http") || target.startsWith("mailto:") || target.startsWith("tel:") || target === "/") continue;
+      const cleanRel = target.replace(/^\/+/, "");
+      const directPath = path.join(frontendDir, cleanRel);
+      const htmlPath = path.extname(cleanRel) ? null : path.join(frontendDir, `${cleanRel}.html`);
+      if (!fs.existsSync(directPath) && (!htmlPath || !fs.existsSync(htmlPath))) {
         missing.push(`${file} -> ${target}`);
       }
     }
@@ -1097,7 +1101,7 @@ test("All local HTML href and src targets exist on disk", () => {
 
 test("Every HTML page loads the support chat", () => {
   const frontendDir = path.join(process.cwd(), "frontend");
-  const htmlFiles = fs.readdirSync(frontendDir).filter((file) => file.endsWith(".html"));
+  const htmlFiles = fs.readdirSync(frontendDir).filter((file) => file.endsWith(".html") && !/^google[a-z0-9]+\.html$/i.test(file));
   const chatLoader = /<script\b[^>]*\bsrc="js\/(?:script\.js|admin-pages\.js|support-chat\.js)"/;
 
   assert.match(fs.readFileSync(path.join(frontendDir, "js", "script.js"), "utf8"), /import\("\.\/support-chat\.js"\)/);
@@ -1563,13 +1567,13 @@ test("Client Service Marketplace: /api/services catalog, INR pricing, and select
   assert.match(indexRes.text, /id="portfolio-preview"/);
   assert.match(indexRes.text, /id="academy-pathway"/);
   assert.match(indexRes.text, /id="services-marketplace"/);
-  assert.match(indexRes.text, /login\.html\?role=STUDENT&amp;redirect=internships\.html%23apply-section/);
+  assert.match(indexRes.text, /\/login\?role=STUDENT&amp;redirect=internships%23apply-section/);
   assert.doesNotMatch(indexRes.text, /id="agency-package-grid"|id="service-market-grid"|id="builder-list"/);
   assert.doesNotMatch(indexRes.text, /₹\s?\d/);
-  assert.match(indexRes.text, /href="political-campaign-run.html"/);
-  assert.match(indexRes.text, /href="packages.html">View packages &amp; pricing/);
-  assert.match(indexRes.text, /academy\.html/);
-  assert.match(indexRes.text, /internships\.html/);
+  assert.match(indexRes.text, /href="\/political-campaign-run"/);
+  assert.match(indexRes.text, /href="\/packages">View packages &amp; pricing/);
+  assert.match(indexRes.text, /\/academy/);
+  assert.match(indexRes.text, /\/internships/);
   const servicesPageRes = await req(baseUrl, "/services.html");
   assert.equal(servicesPageRes.status, 200);
   assert.match(servicesPageRes.text, /id="agency-pillar-grid"/);

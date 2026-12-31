@@ -124,14 +124,14 @@ if (mainContent && "MutationObserver" in window) {
 document.querySelector("#year").textContent = new Date().getFullYear();
 
 function getCurrentPageTarget() {
-  const page = window.location.pathname.split("/").pop() || "index.html";
-  return `${page}${window.location.search}${window.location.hash}`;
+  const path = window.location.pathname || "/";
+  return `${path}${window.location.search}${window.location.hash}`;
 }
 
 function getLoginHref(role, target, switchAccount = false) {
   const params = new URLSearchParams({ role, redirect: target });
   if (switchAccount) params.set("switch", "1");
-  return `login.html?${params.toString()}`;
+  return `/login?${params.toString()}`;
 }
 
 function saveFormDraft(key, form) {
@@ -174,7 +174,7 @@ function restoreFormDraft(key, form) {
 }
 
 function getSingleServiceEnquiryHref() {
-  if (!window.location.pathname.toLowerCase().endsWith("/start-project.html")) return "";
+  if (!/^\/start-project(?:\.html)?$/i.test(window.location.pathname)) return "";
   const currentParams = new URLSearchParams(window.location.search);
   if (/^custom package:/i.test(currentParams.get("pkg") || "")) return "";
 
@@ -244,7 +244,7 @@ function getSingleServiceEnquiryHref() {
     const value = currentParams.get(key);
     if (value) enquiryParams.set(key, value);
   });
-  return `service-enquiry.html?${enquiryParams.toString()}`;
+  return `/service-enquiry?${enquiryParams.toString()}`;
 }
 
 const singleServiceEnquiryHref = getSingleServiceEnquiryHref();
@@ -417,7 +417,7 @@ if (projectForm && !singleServiceEnquiryHref) {
       submissionState.style.background = "#e9f4c4";
       submissionState.style.color = "#273409";
       submissionState.style.borderLeftColor = "#788f27";
-      submissionState.innerHTML = `<strong>Enquiry received — Reference ${data.enquiry.refCode}.</strong><span>Our studio producer will review your brief and post a quotation in the <a href="client-portal.html" style="text-decoration:underline;font-weight:700">Client Portal</a>.</span>`;
+      submissionState.innerHTML = `<strong>Enquiry received — Reference ${data.enquiry.refCode}.</strong><span>Our studio producer will review your brief and post a quotation in the <a href="/client-portal" style="text-decoration:underline;font-weight:700">Client Portal</a>.</span>`;
       submissionState.hidden = false;
       submissionState.focus();
       projectForm.reset();

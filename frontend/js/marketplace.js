@@ -70,7 +70,7 @@ const DISCOVERY_TABS = [
 ];
 
 function buildBookingUrl(item) {
-  if (item.id === "political-campaign-run") return "political-campaign-run.html";
+  if (item.id === "political-campaign-run") return "/political-campaign-run";
   return buildServiceEnquiryUrl({
     itemId: item.id,
     packageName: `${item.name} (${item.priceLabel})`
@@ -288,7 +288,7 @@ function updateBuilderSummary() {
     estimateEl.style.fontSize = "clamp(22px, 2.5vw, 28px)";
     listEl.innerHTML = "<li>Choose one or more services on the left to calculate an indicative baseline estimate.</li>";
     ctaEl.textContent = "Request Custom Quote";
-    ctaEl.setAttribute("href", "start-project.html?type=other");
+    ctaEl.setAttribute("href", "/start-project?type=other");
     return;
   }
 
@@ -307,7 +307,7 @@ function updateBuilderSummary() {
     ? `${estimate.total > 0 ? `Indicative baseline: ${formatInr(estimate.total)} plus ` : ""}custom quotation required (excluding advertising spend and third-party costs)`
     : `Indicative estimate: ${formatInr(estimate.total)} (excluding advertising spend and third-party costs)`);
   params.set("notes", `Selected services via Package Builder:\n- ${chosen.join("\n- ")}\n${estimate.requiresQuote ? "At least one selected service requires a custom quotation." : `Indicative Estimate: ${formatInr(estimate.total)}`}`);
-  ctaEl.setAttribute("href", `start-project.html?${params.toString()}`);
+  ctaEl.setAttribute("href", `/start-project?${params.toString()}`);
 }
 
 function renderFaq() {
@@ -333,10 +333,10 @@ function renderFaq() {
 function getQuickCampaignLoginHref(switchAccount = false) {
   const params = new URLSearchParams({
     role: "CLIENT",
-    redirect: "index.html?resumeQuickCampaign=1#quick-campaign-form"
+    redirect: "/?resumeQuickCampaign=1#quick-campaign-form"
   });
   if (switchAccount) params.set("switch", "1");
-  return `login.html?${params.toString()}`;
+  return `/login?${params.toString()}`;
 }
 
 function saveQuickCampaignDraft(form) {

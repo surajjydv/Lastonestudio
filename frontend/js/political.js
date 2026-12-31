@@ -44,7 +44,7 @@
         statusEl.textContent = `Dhanyavaad! Query (${data.refCode}) submit ho gayi hai. Redirect ho raha hai...`;
       }
       form.reset();
-      window.location.href = `thank-you.html?ref=${encodeURIComponent(data.refCode || "")}`;
+      window.location.href = `/thank-you?ref=${encodeURIComponent(data.refCode || "")}`;
     } catch {
       const text = [
         "Namaste Last One Studio Team,",

@@ -24,10 +24,10 @@ const ADMIN_PAGE = `<!doctype html>
   <body data-admin-route="true">
     <a class="skip-link" href="#main">Skip to content</a>
     <header class="site-header" id="top">
-      <a class="brand" href="/index.html" aria-label="Last One Studio home"><span class="brand-mark" aria-hidden="true"><i></i><i></i><i></i></span><span class="brand-name">LAST ONE<span>STUDIO</span></span></a>
+      <a class="brand" href="/" aria-label="Last One Studio home"><span class="brand-mark" aria-hidden="true"><i></i><i></i><i></i></span><span class="brand-name">LAST ONE<span>STUDIO</span></span></a>
       <nav class="primary-nav" aria-label="Administration navigation">
-        <a href="/studio-pm.html">Staff Hub</a>
-        <a href="/index.html">Website</a>
+        <a href="/studio-pm">Staff Hub</a>
+        <a href="/">Website</a>
       </nav>
     </header>
     <main id="main">
@@ -72,7 +72,7 @@ export async function handleAdminPageRequest(req, res, db) {
       "Admin temporarily unavailable",
       "The admin access check could not be completed. Try again shortly.",
       "Return to staff hub",
-      "/studio-pm.html"
+      "/studio-pm"
     ));
   }
 
@@ -82,7 +82,7 @@ export async function handleAdminPageRequest(req, res, db) {
       "Sign-in required",
       "Sign in with an OWNER or ADMIN account to access administration.",
       "Go to staff sign-in",
-      "/studio-pm.html"
+      "/studio-pm"
     ));
   }
   if (!hasPermission(user, "curriculum.manage")) {
@@ -91,7 +91,7 @@ export async function handleAdminPageRequest(req, res, db) {
       "Access denied",
       "This route is restricted to OWNER and ADMIN accounts.",
       "Return to staff hub",
-      "/studio-pm.html"
+      "/studio-pm"
     ));
   }
 

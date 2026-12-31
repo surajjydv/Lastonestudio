@@ -32,7 +32,7 @@ if (step === "forgot") {
       sessionStorage.setItem(EMAIL_KEY, email);
       sessionStorage.removeItem(CODE_KEY);
       showToast("If the account exists, a reset code has been emailed.");
-      window.location.assign("reset-password.html");
+      window.location.assign("/reset-password");
     } catch (err) {
       setStatus(err.message || "Unable to send reset code right now.", true);
     } finally {
@@ -68,7 +68,7 @@ if (step === "code") {
       return;
     }
     sessionStorage.setItem(CODE_KEY, code);
-    window.location.assign("new-password.html");
+    window.location.assign("/new-password");
   });
 
   resendBtn?.addEventListener("click", async () => {
@@ -128,7 +128,7 @@ if (step === "new") {
       sessionStorage.removeItem(CODE_KEY);
       setStatus("Password updated! Redirecting to sign in...");
       form.reset();
-      window.setTimeout(() => { window.location.assign("login.html"); }, 1400);
+      window.setTimeout(() => { window.location.assign("/login"); }, 1400);
     } catch (err) {
       if (String(err.message || "").toLowerCase().includes("code")) {
         sessionStorage.removeItem(CODE_KEY);

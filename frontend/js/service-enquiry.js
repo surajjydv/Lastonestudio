@@ -141,7 +141,7 @@ function renderUnavailable() {
   document.querySelector("#service-enquiry-summary-title").textContent = "Service not selected";
   document.querySelector("#service-enquiry-summary-copy").textContent = "This page needs a valid service selection.";
   document.querySelector("#service-enquiry-summary").innerHTML =
-    '<a class="production-button" href="services.html">Browse services</a>';
+    '<a class="production-button" href="/services">Browse services</a>';
   authState.hidden = true;
   form.hidden = true;
 }
@@ -240,7 +240,7 @@ function getLoginHref(switchAccount = false) {
     redirect: `${window.location.pathname.split("/").pop()}${window.location.search}${window.location.hash}`
   });
   if (switchAccount) loginParams.set("switch", "1");
-  return `login.html?${loginParams.toString()}`;
+  return `/login?${loginParams.toString()}`;
 }
 
 function showStatus(message, isError = false) {

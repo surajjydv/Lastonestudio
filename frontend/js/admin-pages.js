@@ -14,12 +14,12 @@ const pageTitles = {
   internships: "Internship Management"
 };
 const pageLinks = [
-  ["dashboard", "Overview", "admin-dashboard.html"],
-  ["users", "Users & roles", "admin-users.html"],
-  ["enquiries", "Enquiries", "admin-enquiries.html"],
-  ["services", "Services & pricing", "admin-services.html"],
-  ["academy", "Academy", "admin-academy.html"],
-  ["internships", "Internships", "admin-internships.html"]
+  ["dashboard", "Overview", "/admin-dashboard"],
+  ["users", "Users & roles", "/admin-users"],
+  ["enquiries", "Enquiries", "/admin-enquiries"],
+  ["services", "Services & pricing", "/admin-services"],
+  ["academy", "Academy", "/admin-academy"],
+  ["internships", "Internships", "/admin-internships"]
 ];
 const mount = document.querySelector("#admin-content-mount");
 const nav = document.querySelector("#admin-navigation");
@@ -30,8 +30,8 @@ let demoEnabled = false;
 function renderAccessMessage() {
   nav.hidden = true;
   mount.innerHTML = currentUser
-    ? `<section class="portal-card admin-access-message"><p class="eyebrow">OWNER ACCESS ONLY</p><h1>Access restricted</h1><p>${esc(currentUser.role)} accounts cannot open admin management pages.</p><a class="btn-dark" href="studio-pm.html">Open Studio PM Hub &rarr;</a></section>`
-    : `<section class="portal-card admin-access-message"><p class="eyebrow">OWNER ACCESS ONLY</p><h1>Sign in to continue</h1><p>Use your studio owner account to access admin management.</p><a class="btn-dark" href="login.html?redirect=${encodeURIComponent(`${pageLinks.find(([id]) => id === page)?.[2] || "admin-dashboard.html"}`)}">Owner sign in &rarr;</a></section>`;
+    ? `<section class="portal-card admin-access-message"><p class="eyebrow">OWNER ACCESS ONLY</p><h1>Access restricted</h1><p>${esc(currentUser.role)} accounts cannot open admin management pages.</p><a class="btn-dark" href="/studio-pm">Open Studio PM Hub &rarr;</a></section>`
+    : `<section class="portal-card admin-access-message"><p class="eyebrow">OWNER ACCESS ONLY</p><h1>Sign in to continue</h1><p>Use your studio owner account to access admin management.</p><a class="btn-dark" href="/login?redirect=${encodeURIComponent(`${pageLinks.find(([id]) => id === page)?.[2] || "/admin-dashboard"}`)}">Owner sign in &rarr;</a></section>`;
 }
 
 function renderAdminNavigation() {
@@ -90,11 +90,11 @@ function renderDashboard() {
   ]).then(([overview, users, catalog, courses, tracks]) => {
     const openEnquiries = overview.enquiries.filter((item) => item.status !== "CONVERTED").length;
     const pageCards = [
-      { href: "admin-users.html", label: "Users & roles", value: users.users.length, description: "Create accounts and manage access." },
-      { href: "admin-enquiries.html", label: "Client enquiries", value: openEnquiries, description: "Prepare quotes and convert briefs into projects." },
-      { href: "admin-services.html", label: "Services & pricing", value: catalog.services.length, description: "Update service prices and package tiers." },
-      { href: "admin-academy.html", label: "Academy", value: courses.courses.length, description: "Edit courses and review learner evaluations." },
-      { href: "admin-internships.html", label: "Internships", value: tracks.tracks.length, description: "Edit tracks and screen applications." }
+      { href: "/admin-users", label: "Users & roles", value: users.users.length, description: "Create accounts and manage access." },
+      { href: "/admin-enquiries", label: "Client enquiries", value: openEnquiries, description: "Prepare quotes and convert briefs into projects." },
+      { href: "/admin-services", label: "Services & pricing", value: catalog.services.length, description: "Update service prices and package tiers." },
+      { href: "/admin-academy", label: "Academy", value: courses.courses.length, description: "Edit courses and review learner evaluations." },
+      { href: "/admin-internships", label: "Internships", value: tracks.tracks.length, description: "Edit tracks and screen applications." }
     ];
     mount.innerHTML = `
       <header class="admin-page-heading">

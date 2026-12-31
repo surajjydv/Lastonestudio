@@ -230,7 +230,7 @@ export function renderAuthForms(container, { defaultRole = "STUDENT", googleRetu
   });
 
   container.querySelector("#forgot-password-btn").addEventListener("click", () => {
-    window.location.assign("forgot-password.html");
+    window.location.assign("/forgot-password");
   });
 
   container.querySelector("#google-sign-in-btn").addEventListener("click", async (e) => {

@@ -60,7 +60,7 @@ async function render() {
 
       <div class="inline-actions" style="margin-bottom:24px">
         <h2 style="margin:0;font:600 26px/1.2 var(--display)">Commercial Projects</h2>
-        <a class="btn-acid" href="start-project.html">+ Submit New Brief</a>
+        <a class="btn-acid" href="/start-project">+ Submit New Brief</a>
       </div>
 
       <div class="stack-list" style="margin-bottom:40px">

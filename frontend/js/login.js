@@ -13,9 +13,13 @@ function getSafeRedirectTarget() {
       target.origin !== window.location.origin ||
       target.username ||
       target.password ||
-      !/^\/[a-z0-9-]+\.html$/i.test(target.pathname)
+      !/^\/(?:[a-z0-9-]+(?:\.html)?)?$/i.test(target.pathname) ||
+      /^\/(?:admin|google[a-z0-9]+\.html)$/i.test(target.pathname)
     ) return "";
-    return `${target.pathname.slice(1)}${target.search}${target.hash}`;
+    const cleanPath = target.pathname.toLowerCase() === "/index.html"
+      ? "/"
+      : target.pathname.replace(/\.html$/i, "") || "/";
+    return `${cleanPath}${target.search}${target.hash}`;
   } catch {
     return "";
   }
@@ -24,17 +28,17 @@ function getSafeRedirectTarget() {
 const safeRedirectTarget = getSafeRedirectTarget();
 const defaultRole = ["CLIENT", "STUDENT"].includes(loginParams.get("role"))
   ? loginParams.get("role")
-  : /^(internships|academy)\.html/i.test(safeRedirectTarget)
+  : /^\/?(internships|academy)(?:\.html)?(?:$|[?#])/i.test(safeRedirectTarget)
     ? "STUDENT"
     : "CLIENT";
 
 function getRoleDestination(role) {
-  if (role === "CLIENT") return { href: "client-portal.html", label: "Open Client Portal" };
-  if (role === "OWNER") return { href: "admin-dashboard.html", label: "Open Admin Dashboard" };
+  if (role === "CLIENT") return { href: "/client-portal", label: "Open Client Portal" };
+  if (role === "OWNER") return { href: "/admin-dashboard", label: "Open Admin Dashboard" };
   if (["ADMIN", "PM", "MENTOR"].includes(role)) {
-    return { href: "studio-pm.html", label: "Open Studio PM Hub" };
+    return { href: "/studio-pm", label: "Open Studio PM Hub" };
   }
-  return { href: "student-portal.html", label: "Open Student & Intern Portal" };
+  return { href: "/student-portal", label: "Open Student & Intern Portal" };
 }
 
 function bindSignOut(button) {
@@ -290,7 +294,7 @@ async function init() {
   const title = document.querySelector("#page-title");
   const description = document.querySelector("#auth-context-description");
   if (safeRedirectTarget) {
-    const learnerFlow = /^(internships|academy)\.html/i.test(safeRedirectTarget);
+    const learnerFlow = /^\/?(internships|academy)(?:\.html)?(?:$|[?#])/i.test(safeRedirectTarget);
     if (title) title.textContent = "Sign in to continue";
     if (description) {
       description.textContent = learnerFlow
@@ -350,8 +354,8 @@ function render(redirectOnSuccess = false) {
       <p class="muted-note">${esc(currentUser.email)}</p>
       <div class="inline-actions" style="margin-top:20px">
         <a class="btn-acid" href="${esc(safeRedirect || dest.href)}">${esc(dest.label)} &rarr;</a>
-        <a class="btn-outline-dark" href="academy.html">Browse Academy</a>
-        <a class="btn-outline-dark" href="start-project.html">Start a Project</a>
+        <a class="btn-outline-dark" href="/academy">Browse Academy</a>
+        <a class="btn-outline-dark" href="/start-project">Start a Project</a>
         <button type="button" class="btn-outline-dark" id="auth-sign-out">Sign out</button>
       </div>
     </div>

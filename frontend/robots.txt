@@ -2,13 +2,13 @@ User-agent: *
 Allow: /
 Disallow: /admin
 Disallow: /api/
-Disallow: /client-portal.html
-Disallow: /student-portal.html
-Disallow: /studio-pm.html
-Disallow: /forgot-password.html
-Disallow: /reset-password.html
-Disallow: /new-password.html
-Disallow: /thank-you.html
+Disallow: /client-portal
+Disallow: /student-portal
+Disallow: /studio-pm
+Disallow: /forgot-password
+Disallow: /reset-password
+Disallow: /new-password
+Disallow: /thank-you
 
-Sitemap: https://lastonestudio.com/sitemap.xml
-# LLMs: https://lastonestudio.com/llms.txt
+Sitemap: https://www.lastonestudio.com/sitemap.xml
+# LLMs: https://www.lastonestudio.com/llms.txt
